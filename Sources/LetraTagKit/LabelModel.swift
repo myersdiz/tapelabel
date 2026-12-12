@@ -89,6 +89,7 @@ public struct Segment: Codable, Identifiable, Hashable, Sendable {
     public var text = "Label"
     public var fontFamily = "Helvetica Neue"
     /// Font size in head rows; 0 = fit to the tape height.
+    /// The app shows it in points: see `RenderSettings.points(fromDots:)`.
     public var fontSize: Double = 0
     public var bold = false
     public var italic = false

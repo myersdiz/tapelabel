@@ -83,9 +83,9 @@ struct SegmentEditor: View {
             FontFamilyPicker(family: $segment.fontFamily)
             Toggle("Auto size to tape", isOn: Binding(
                 get: { segment.fontSize <= 0 },
-                set: { segment.fontSize = $0 ? 0 : 20 }))
+                set: { segment.fontSize = $0 ? 0 : Prefs.render.dots(fromPoints: 14) }))
             if segment.fontSize > 0 {
-                LabeledSlider(title: "Size", value: $segment.fontSize, range: 4...40, unit: "dots")
+                LabeledSlider(title: "Size", value: pointSize, range: 3...29, unit: "pt")
             }
             HStack(spacing: 4) {
                 StyleToggle(on: $segment.bold, symbol: "bold", help: "Bold")
@@ -105,6 +105,15 @@ struct SegmentEditor: View {
             }
             LabeledSlider(title: "Letter spacing", value: $segment.letterSpacing, range: -2...10, step: 0.5)
         }
+    }
+
+    /// The font size in points. It's stored in head rows, so saved labels keep their exact size
+    /// until the slider is moved.
+    private var pointSize: Binding<Double> {
+        let render = Prefs.render
+        return Binding(
+            get: { render.points(fromDots: segment.fontSize) },
+            set: { segment.fontSize = render.dots(fromPoints: $0) })
     }
 
     // MARK: Date

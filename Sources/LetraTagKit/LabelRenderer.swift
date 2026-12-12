@@ -19,6 +19,15 @@ public struct RenderSettings: Codable, Hashable, Sendable {
 
     /// Head rows per millimetre (across the tape).
     public var rowsPerMM: Double { columnsPerMM / stretch }
+
+    /// Head rows (dots) in one typographic point (1/72 inch).
+    public var dotsPerPoint: Double { 25.4 / 72 * rowsPerMM }
+
+    /// A font size in points, as head rows: the unit `Segment.fontSize` is stored in.
+    public func dots(fromPoints points: Double) -> Double { points * dotsPerPoint }
+
+    /// A font size in head rows, as points.
+    public func points(fromDots dots: Double) -> Double { dots / dotsPerPoint }
 }
 
 /// Where one Element was drawn, in bitmap columns.
