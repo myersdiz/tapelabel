@@ -52,8 +52,8 @@ public struct PrinterResult: Equatable, Sendable, CustomStringConvertible {
         code = b[2]
     }
 
-    /// 0 and 1 are sent first as a "received / printing" message, then again as the final result.
-    public var isProgress: Bool { code == 0 || code == 1 }
+    /// 1 ("Printing") can come before the final result. A LetraTag 200B sends 0 ("Printed") once, as the final result.
+    public var isProgress: Bool { code == 1 }
     public var isSuccess: Bool { code == 0 || code == 1 || code == 3 }
 
     public var description: String {
