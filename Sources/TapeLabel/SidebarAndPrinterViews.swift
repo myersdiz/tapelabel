@@ -193,6 +193,47 @@ struct LogView: View {
 // MARK: - Settings (calibration)
 
 struct SettingsView: View {
+    private enum Tab: Hashable { case general, calibration }
+    /// Always opens on General, so calibration options only show when someone goes looking for them.
+    @State private var tab = Tab.general
+
+    var body: some View {
+        TabView(selection: $tab) {
+            GeneralSettings()
+                .tabItem { Label("General", systemImage: "gearshape") }
+                .tag(Tab.general)
+            CalibrationSettings()
+                .tabItem { Label("Printer Calibration", systemImage: "slider.horizontal.3") }
+                .tag(Tab.calibration)
+        }
+    }
+}
+
+/// Options an everyday user might change.
+struct GeneralSettings: View {
+    @EnvironmentObject var model: AppModel
+    @EnvironmentObject var printer: PrinterManager
+
+    var body: some View {
+        Form {
+            Section("Test pattern") {
+                Text("Print the test pattern to check your printer. The arrow should point to the top edge of the tape, the text should read left to right, and the whole box should be visible. If it isn’t, see Printer Calibration.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Print Test Pattern") { model.printTestPattern() }
+                    .disabled(!printer.isConnected || printer.isPrinting)
+                if !printer.isConnected {
+                    Text("Connect a printer first.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 480, height: 220)
+    }
+}
+
+/// Everything that comes from reverse-engineering the printer's Bluetooth commands.
+struct CalibrationSettings: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var printer: PrinterManager
 
@@ -210,11 +251,20 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                Text("DYMO doesn’t publish this printer’s protocol, so these settings come from community reverse-engineering. Print the test pattern: the arrow should point to the top edge of the tape, and the text should read left to right with the whole box visible.")
+                Label("Most people never need to change these.", systemImage: "info.circle")
+                    .font(.callout.weight(.medium))
+                Text("DYMO doesn’t publish this printer’s protocol, so these settings come from community reverse-engineering. Change them only if the test pattern prints wrongly.")
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Print Test Pattern") { model.printTestPattern() }
-                    .disabled(!printer.isConnected || printer.isPrinting)
+                HStack {
+                    Button("Print Test Pattern") { model.printTestPattern() }
+                        .disabled(!printer.isConnected || printer.isPrinting)
+                    Spacer()
+                    Button("Restore Defaults") {
+                        for k in Prefs.calibrationKeys { UserDefaults.standard.removeObject(forKey: k) }
+                    }
+                    .help("Resets the printer calibration settings on this tab")
+                }
             }
             Section("Geometry") {
                 Stepper("Printable rows: \(printableRows)", value: $printableRows, in: 16...32)
@@ -239,14 +289,6 @@ struct SettingsView: View {
                 Toggle("Skip chunk index 27 (as the vendor app does)", isOn: $skipChunk27)
                 LabeledSlider(title: "Status timeout", value: $resultTimeout, range: 5...120, unit: "s")
                 Toggle("Verbose log", isOn: $verbose)
-            }
-            Section {
-                Button("Restore Defaults") {
-                    for k in [Prefs.printableRows, Prefs.columnsPerMM, Prefs.stretch, Prefs.flipVertical, Prefs.rowOffset,
-                              Prefs.skipChunk27, Prefs.writeMode, Prefs.chunkMode, Prefs.resultTimeoutKey, Prefs.verbose] {
-                        UserDefaults.standard.removeObject(forKey: k)
-                    }
-                }
             }
         }
         .formStyle(.grouped)
