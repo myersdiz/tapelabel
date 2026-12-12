@@ -23,7 +23,7 @@ Any element can be printed white-on-black.
 **Whole-label options:** fit-to-content or fixed length, content alignment, margins, element spacing, frames (box, rounded, double, dashed, brackets, pill), white-on-black, mirror.
 
 **Also:**
-- a live, true-to-scale preview on your tape color, with warnings for overflow and QR codes that are too dense
+- a live, true-to-scale preview on your tape color, with warnings for overflow and QR codes that are too dense; click an element in the preview to select it, and drag elements in the strip below to reorder them
 - multiple copies
 - labels kept automatically in My Labels, Recently Printed, templates and search
 - reconnects to the last printer automatically

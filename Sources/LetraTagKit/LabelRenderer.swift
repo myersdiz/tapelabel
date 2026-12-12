@@ -21,10 +21,24 @@ public struct RenderSettings: Codable, Hashable, Sendable {
     public var rowsPerMM: Double { columnsPerMM / stretch }
 }
 
+/// Where one Element was drawn, in bitmap columns.
+public struct ElementColumns: Equatable, Sendable {
+    public var id: Segment.ID
+    public var columns: Range<Int>
+}
+
 public struct RenderResult: Sendable {
     public var bitmap: LabelBitmap
     public var warnings: [String]
     public var lengthMM: Double
+    /// Each drawn Element's columns, left to right as printed (mirroring included).
+    /// Elements that draw nothing, such as empty text, are left out.
+    public var elementColumns: [ElementColumns] = []
+
+    /// The Element drawn at a bitmap column, or nil for margins, gaps and empty tape.
+    public func element(atColumn column: Int) -> Segment.ID? {
+        elementColumns.first { $0.columns.contains(column) }?.id
+    }
 }
 
 /// Renders a `LabelDesign` into a 1-bit print bitmap.
@@ -109,6 +123,7 @@ public enum LabelRenderer {
         case .trailing: innerX + innerW - contentW
         }
 
+        var spans: [ElementColumns] = []
         var ditherRects: [CGRect] = []   // in columns, y-up
         var invertRects: [CGRect] = []
         var thresholdRects: [(CGRect, Double)] = []
@@ -119,6 +134,9 @@ public enum LabelRenderer {
             let r = CGRect(x: x, y: contentRect0.minY, width: p.width, height: contentH)
             p.draw(ctx, r)
             let colRect = CGRect(x: r.minX * k, y: r.minY, width: r.width * k, height: r.height)
+            let lo = min(max(0, Int(colRect.minX.rounded())), columns)
+            let hi = min(max(lo, Int(colRect.maxX.rounded())), columns)
+            spans.append(ElementColumns(id: p.segment.id, columns: lo..<hi))
             if p.segment.type == .image {
                 if p.segment.dither { ditherRects.append(colRect) } else { thresholdRects.append((colRect, p.segment.threshold)) }
             }
@@ -181,9 +199,11 @@ public enum LabelRenderer {
             var m = bitmap
             for row in 0..<rows { for col in 0..<columns { m[col, row] = bitmap[columns - 1 - col, row] } }
             bitmap = m
+            spans = spans.reversed().map { ElementColumns(id: $0.id, columns: (columns - $0.columns.upperBound)..<(columns - $0.columns.lowerBound)) }
         }
 
-        return RenderResult(bitmap: bitmap, warnings: warnings, lengthMM: Double(columns) / settings.columnsPerMM)
+        return RenderResult(bitmap: bitmap, warnings: warnings, lengthMM: Double(columns) / settings.columnsPerMM,
+                            elementColumns: spans)
     }
 
     // MARK: - Segments
