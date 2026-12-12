@@ -54,6 +54,7 @@ On first launch, macOS asks for Bluetooth permission. Turn the printer on with t
 | ⌘N | New label |
 | ⇧⌘S | Duplicate label |
 | ⌘P | Print |
+| ⌘Z / ⇧⌘Z | Undo / redo |
 | ⌘D | Duplicate element |
 | ⌘⌫ | Delete element |
 | ⌘[ / ⌘] | Move element left / right |

@@ -21,6 +21,15 @@ struct TapeLabelApp: App {
                 .frame(minWidth: 900, minHeight: 560)
         }
         .commands {
+            // The app keeps its own undo history for labels, so ⌘Z in a text box undoes through it too.
+            CommandGroup(replacing: .undoRedo) {
+                Button(model.undoMenuTitle) { model.undo() }
+                    .keyboardShortcut("z")
+                    .disabled(model.undoHistory.undoName == nil)
+                Button(model.redoMenuTitle) { model.redo() }
+                    .keyboardShortcut("z", modifiers: [.command, .shift])
+                    .disabled(model.undoHistory.redoName == nil)
+            }
             CommandGroup(replacing: .newItem) {
                 Button("New Label") { model.newLabel() }.keyboardShortcut("n")
             }

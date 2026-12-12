@@ -54,8 +54,17 @@ public struct LabelLibrary: Codable, Equatable, Sendable {
     }
 
     /// Removes a label from My Labels. Recently Printed keeps its record of the print.
-    public mutating func delete(_ id: LabelDesign.ID) {
-        saved.removeAll { $0.id == id }
+    /// Returns the label and where it was, so the deletion can be undone with `restore(_:at:)`.
+    @discardableResult
+    public mutating func delete(_ id: LabelDesign.ID) -> (label: LabelDesign, index: Int)? {
+        guard let i = saved.firstIndex(where: { $0.id == id }) else { return nil }
+        return (saved.remove(at: i), i)
+    }
+
+    /// Puts a deleted label back in My Labels where it was.
+    public mutating func restore(_ label: LabelDesign, at index: Int) {
+        saved.removeAll { $0.id == label.id }
+        saved.insert(label, at: min(max(0, index), saved.count))
     }
 
     public mutating func recordPrint(_ design: LabelDesign, now: Date = Date()) {
