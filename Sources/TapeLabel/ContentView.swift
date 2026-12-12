@@ -25,7 +25,10 @@ struct ContentView: View {
                     }
                     Divider()
                 }
-                LabelPreview(result: result, tape: model.design.tape)
+                LabelPreview(result: result, tape: model.design.tape, selection: model.selection) { id in
+                    model.selection = id
+                    model.showInspector = true
+                }
                     .padding(.horizontal, 24)
                     .padding(.vertical, 20)
                     .frame(maxWidth: .infinity)
@@ -126,6 +129,9 @@ struct ConnectSuggestionBar: View {
 struct LabelPreview: View {
     let result: RenderResult
     let tape: TapeColor
+    var selection: Segment.ID? = nil
+    /// Called with the Element under a click. Clicks on margins, gaps or empty tape leave the selection alone.
+    var select: (Segment.ID) -> Void = { _ in }
     @AppStorage(Prefs.columnsPerMM) private var columnsPerMM = 7.87
     @AppStorage(Prefs.stretch) private var stretch = 2.0
 
@@ -150,8 +156,23 @@ struct LabelPreview: View {
                             .interpolation(.none)
                             .frame(width: lengthMM * scale, height: printMM * scale)
                     }
+                    // Drawn over the preview only: the outline never reaches the printed bitmap.
+                    if let span = result.elementColumns.first(where: { $0.id == selection }) {
+                        let perColumn = lengthMM * scale / Double(max(bm.width, 1))
+                        RoundedRectangle(cornerRadius: 3)
+                            .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 1.5, dash: [4, 2]))
+                            .frame(width: Double(span.columns.count) * perColumn + 6, height: tapeMM * scale - 4)
+                            .position(x: (Double(span.columns.lowerBound) + Double(span.columns.count) / 2) * perColumn,
+                                      y: tapeMM * scale / 2)
+                            .allowsHitTesting(false)
+                    }
                 }
                 .frame(width: lengthMM * scale, height: tapeMM * scale)
+                .contentShape(Rectangle())
+                .onTapGesture { location in
+                    let column = Int(location.x / (lengthMM * scale) * Double(bm.width))
+                    if let id = result.element(atColumn: column) { select(id) }
+                }
                 Text(String(format: "%.0f mm × 12 mm  ·  %d dots", lengthMM, bm.width))
                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
             }
@@ -177,6 +198,8 @@ struct LabelPreview: View {
 
 struct SegmentStrip: View {
     @EnvironmentObject var model: AppModel
+    /// The Element a drag is hovering over, where the dragged one will land.
+    @State private var dropTarget: Segment.ID?
 
     var body: some View {
         HStack(spacing: 8) {
@@ -184,15 +207,24 @@ struct SegmentStrip: View {
                 HStack(spacing: 6) {
                     ForEach(model.design.segments) { seg in
                         let selected = model.selection == seg.id
+                        let targeted = dropTarget == seg.id
                         Button { model.selection = seg.id; model.showInspector = true } label: {
                             Label(seg.summary.isEmpty ? seg.type.title : seg.summary, systemImage: seg.type == .symbol ? seg.symbolName : seg.type.systemImage)
                                 .lineLimit(1)
                                 .frame(maxWidth: 160)
                                 .padding(.horizontal, 10).padding(.vertical, 6)
                                 .background(selected ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 7))
-                                .overlay(RoundedRectangle(cornerRadius: 7).stroke(selected ? Color.accentColor : .clear, lineWidth: 1.5))
+                                .overlay(RoundedRectangle(cornerRadius: 7).stroke(selected || targeted ? Color.accentColor : .clear,
+                                                                                  style: StrokeStyle(lineWidth: 1.5, dash: targeted ? [4, 2] : [])))
                         }
                         .buttonStyle(.plain)
+                        .draggable(seg.id.uuidString)
+                        .dropDestination(for: String.self) { items, _ in
+                            guard let dragged = items.first.flatMap(UUID.init(uuidString:)) else { return false }
+                            return model.moveElement(dragged, to: seg.id)
+                        } isTargeted: { over in
+                            if over { dropTarget = seg.id } else if dropTarget == seg.id { dropTarget = nil }
+                        }
                         .contextMenu {
                             Button("Duplicate") { model.selection = seg.id; model.duplicateSelected() }
                             Button("Move Left") { model.selection = seg.id; model.moveSelected(by: -1) }

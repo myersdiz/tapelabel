@@ -320,6 +320,19 @@ final class AppModel: ObservableObject {
         perform("Move Element") { design.segments.swapAt(i, j) }
     }
 
+    /// Moves an Element to where another one is, as one undo step. Returns false if either isn't on this label.
+    @discardableResult
+    func moveElement(_ id: Segment.ID, to target: Segment.ID) -> Bool {
+        guard let from = design.segments.firstIndex(where: { $0.id == id }),
+              let to = design.segments.firstIndex(where: { $0.id == target }) else { return false }
+        guard from != to else { return true }
+        var segments = design.segments
+        segments.insert(segments.remove(at: from), at: to)
+        perform("Move Element") { design.segments = segments }
+        selection = id
+        return true
+    }
+
     /// Set synchronously so a double-click (or ⌘P + click) can't queue a second job before printing state updates.
     private var submitting = false
 
