@@ -2,19 +2,71 @@ import CoreBluetooth
 import Foundation
 import LetraTagKit
 
-enum PrintError: LocalizedError {
-    case notConnected, disconnected, timeout(String), writeFailed(String), printer(PrinterResult), packetTooLarge(Int, Int)
+/// Sends packets over Bluetooth for `PrintSequence`, and collects the printer's notifications.
+@MainActor
+final class BluetoothTransport: PrintTransport {
+    let notifications = NotificationQueue()
+    let peripheral: CBPeripheral
+    let characteristic: CBCharacteristic
+    /// Chosen for each job from the Write Mode setting.
+    var writeType: CBCharacteristicWriteType = .withResponse
 
-    var errorDescription: String? {
-        switch self {
-        case .notConnected: "No printer connected."
-        case .disconnected: "The printer disconnected."
-        case .timeout(let what): "Timed out waiting for \(what)."
-        case .writeFailed(let m): "Bluetooth write failed: \(m)"
-        case .printer(let r): r.description
-        case .packetTooLarge(let n, let max):
-            "Packet of \(n) bytes exceeds the \(max)-byte limit for write-without-response. Set Write Mode to “With response” in Settings."
+    private var writeWaiter: CheckedContinuation<Void, Error>?
+    private var readyWaiter: CheckedContinuation<Void, Never>?
+    private var writeToken = 0
+    private var closed = false
+
+    init(peripheral: CBPeripheral, characteristic: CBCharacteristic) {
+        self.peripheral = peripheral
+        self.characteristic = characteristic
+    }
+
+    func send(_ data: Data) async throws {
+        guard !closed else { throw PrintError.disconnected }
+        let p = peripheral
+        if writeType == .withoutResponse {
+            let max = p.maximumWriteValueLength(for: .withoutResponse)
+            guard data.count <= max else { throw PrintError.packetTooLarge(data.count, max) }
+            while !p.canSendWriteWithoutResponse {
+                await withCheckedContinuation { readyWaiter = $0 }
+                guard !closed else { throw PrintError.disconnected }
+            }
+            p.writeValue(data, for: characteristic, type: .withoutResponse)
+            return
         }
+        writeToken += 1
+        let token = writeToken
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+            writeWaiter = cont
+            p.writeValue(data, for: characteristic, type: .withResponse)
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(10))
+                guard let self, self.writeToken == token, let w = self.writeWaiter else { return }
+                self.writeWaiter = nil
+                w.resume(throwing: PrintError.timeout("a write acknowledgement"))
+            }
+        }
+    }
+
+    /// The printer acknowledged a write with response.
+    func didWrite(error: Error?) {
+        guard let w = writeWaiter else { return }
+        writeWaiter = nil
+        if let error { w.resume(throwing: PrintError.writeFailed(error.localizedDescription)) } else { w.resume() }
+    }
+
+    /// Bluetooth can take another write without response.
+    func isReadyToSend() {
+        readyWaiter?.resume()
+        readyWaiter = nil
+    }
+
+    /// The connection ended: anything waiting gives up.
+    func close() {
+        closed = true
+        writeWaiter?.resume(throwing: PrintError.disconnected); writeWaiter = nil
+        readyWaiter?.resume(); readyWaiter = nil
+        notifications.cancelWait()
     }
 }
 
@@ -46,15 +98,9 @@ final class PrinterManager: NSObject, ObservableObject {
     private var central: CBCentralManager!
     private var peripherals: [UUID: CBPeripheral] = [:]
     private var peripheral: CBPeripheral?
-    private var writeChar: CBCharacteristic?
     private var notifyChar: CBCharacteristic?
-
-    private var writeWaiter: CheckedContinuation<Void, Error>?
-    private var readyWaiter: CheckedContinuation<Void, Never>?
-    private var notifyWaiter: CheckedContinuation<Data?, Never>?
-    private var notifyToken = 0
-    private var writeToken = 0
-    private var pendingNotifications: [Data] = []
+    /// Set once the print characteristics are found, and closed when the connection ends.
+    private var transport: BluetoothTransport?
 
     private let lastPrinterKey = "lastPrinterIdentifier"
     /// Set the first time any printer connects and never cleared, unlike `lastPrinterKey`, which Disconnect clears.
@@ -147,12 +193,10 @@ final class PrinterManager: NSObject, ObservableObject {
     }
 
     private func resetConnection() {
-        writeChar = nil
         notifyChar = nil
         connectedName = nil
-        writeWaiter?.resume(throwing: PrintError.disconnected); writeWaiter = nil
-        readyWaiter?.resume(); readyWaiter = nil
-        notifyWaiter?.resume(returning: nil); notifyWaiter = nil
+        transport?.close()
+        transport = nil
     }
 
     private static func looksLikeLetraTag(name: String?, services: [CBUUID]) -> Bool {
@@ -165,9 +209,11 @@ final class PrinterManager: NSObject, ObservableObject {
 
     /// Print `copies` copies; returns the final status of the last copy.
     func print(_ bitmap: LabelBitmap, copies: Int) async throws -> PrinterResult {
-        guard let p = peripheral, let w = writeChar, isConnected else { throw PrintError.notConnected }
+        guard let t = transport, isConnected else { throw PrintError.notConnected }
+        let p = t.peripheral
         let opts = Prefs.encoding
-        let mode = Prefs.writeType(for: w)
+        let mode = Prefs.writeType(for: t.characteristic)
+        t.writeType = mode
         let packetMax = p.maximumWriteValueLength(for: .withoutResponse)   // = ATT MTU − 3
         // index byte + body + trailing 12 34 must fit one packet.
         let chunkSize = Prefs.fitChunksToPacket || mode == .withoutResponse ? min(LetraTag.chunkSize, packetMax - 3) : LetraTag.chunkSize
@@ -176,76 +222,10 @@ final class PrinterManager: NSObject, ObservableObject {
         if Prefs.verboseLog { appendLog("Header: \(packets[0].hexString)") }
 
         defer { state = peripheral?.state == .connected ? .connected : .idle; progress = 0 }
-        var last = PrinterResult(code: 0)
-        for copy in 1...max(1, copies) {
+        return try await PrintSequence.run(packets, copies: copies, over: t, resultTimeout: Prefs.resultTimeout,
+                                           verbose: Prefs.verboseLog, log: appendLog) { copy, sent in
             state = .printing(copy: copy, of: copies)
-            pendingNotifications.removeAll()
-            for (i, packet) in packets.enumerated() {
-                if Prefs.verboseLog { appendLog("→ #\(i) \(packet.count) bytes: \(packet.prefix(12).hexString)…") }
-                try await write(packet, to: w, on: p, type: mode)
-                progress = Double(i + 1) / Double(packets.count)
-            }
-            last = try await awaitResult()
-            appendLog("Copy \(copy)/\(copies): \(last.description)")
-            guard last.isSuccess else { throw PrintError.printer(last) }
-        }
-        return last
-    }
-
-    private func write(_ data: Data, to c: CBCharacteristic, on p: CBPeripheral, type: CBCharacteristicWriteType) async throws {
-        if type == .withoutResponse {
-            let max = p.maximumWriteValueLength(for: .withoutResponse)
-            guard data.count <= max else { throw PrintError.packetTooLarge(data.count, max) }
-            while !p.canSendWriteWithoutResponse {
-                await withCheckedContinuation { readyWaiter = $0 }
-                guard isConnected else { throw PrintError.disconnected }
-            }
-            p.writeValue(data, for: c, type: .withoutResponse)
-            return
-        }
-        writeToken += 1
-        let token = writeToken
-        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
-            writeWaiter = cont
-            p.writeValue(data, for: c, type: .withResponse)
-            Task { [weak self] in
-                try? await Task.sleep(for: .seconds(10))
-                guard let self, self.writeToken == token, let w = self.writeWaiter else { return }
-                self.writeWaiter = nil
-                w.resume(throwing: PrintError.timeout("a write acknowledgement"))
-            }
-        }
-    }
-
-    /// The printer may send a "received" (0/1) status first, then the final result.
-    private func awaitResult() async throws -> PrinterResult {
-        let timeout = Prefs.resultTimeout
-        guard let first = await nextNotification(timeout: timeout) else {
-            throw PrintError.timeout("the printer's status")
-        }
-        guard let r1 = PrinterResult(notification: first) else {
-            appendLog("Unrecognized notification: \(first.hexString)")
-            return PrinterResult(code: 0)
-        }
-        guard r1.isProgress else { return r1 }
-        if let second = await nextNotification(timeout: timeout), let r2 = PrinterResult(notification: second) {
-            return r2
-        }
-        return r1
-    }
-
-    private func nextNotification(timeout: Double) async -> Data? {
-        if !pendingNotifications.isEmpty { return pendingNotifications.removeFirst() }
-        notifyToken += 1
-        let token = notifyToken
-        return await withCheckedContinuation { cont in
-            notifyWaiter = cont
-            Task { [weak self] in
-                try? await Task.sleep(for: .seconds(timeout))
-                guard let self, self.notifyToken == token, let w = self.notifyWaiter else { return }
-                self.notifyWaiter = nil
-                w.resume(returning: nil)
-            }
+            progress = sent
         }
     }
 }
@@ -341,12 +321,14 @@ extension PrinterManager: CBPeripheralDelegate {
         MainActor.assumeIsolated {
             let chars = service.characteristics ?? []
             for c in chars { appendLog("Characteristic \(c.uuid.uuidString) props=\(c.properties.rawValue)") }
-            writeChar = chars.first { $0.uuid.uuidString.uppercased().hasPrefix(LetraTag.printRequestPrefix) }
+            let writeChar = chars.first { $0.uuid.uuidString.uppercased().hasPrefix(LetraTag.printRequestPrefix) }
             notifyChar = chars.first { $0.uuid.uuidString.uppercased().hasPrefix(LetraTag.printReplyPrefix) }
-            guard writeChar != nil, let n = notifyChar else {
+            guard let w = writeChar, let n = notifyChar else {
                 appendLog("Print characteristics not found.")
                 return
             }
+            transport?.close()
+            transport = BluetoothTransport(peripheral: peripheral, characteristic: w)
             peripheral.setNotifyValue(true, for: n)
         }
     }
@@ -365,16 +347,13 @@ extension PrinterManager: CBPeripheralDelegate {
 
     nonisolated func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
         MainActor.assumeIsolated {
-            guard let w = writeWaiter else { return }
-            writeWaiter = nil
-            if let error { w.resume(throwing: PrintError.writeFailed(error.localizedDescription)) } else { w.resume() }
+            transport?.didWrite(error: error)
         }
     }
 
     nonisolated func peripheralIsReady(toSendWriteWithoutResponse peripheral: CBPeripheral) {
         MainActor.assumeIsolated {
-            readyWaiter?.resume()
-            readyWaiter = nil
+            transport?.isReadyToSend()
         }
     }
 
@@ -382,12 +361,7 @@ extension PrinterManager: CBPeripheralDelegate {
         MainActor.assumeIsolated {
             guard let data = characteristic.value else { return }
             appendLog("← \(data.hexString)")
-            if let w = notifyWaiter {
-                notifyWaiter = nil
-                w.resume(returning: data)
-            } else {
-                pendingNotifications.append(data)
-            }
+            transport?.notifications.deliver(data)
         }
     }
 }
