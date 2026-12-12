@@ -81,6 +81,11 @@ struct ContentView: View {
                 Button { model.showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }
             }
         }
+        .alert("Problem with My Labels", isPresented: Binding(get: { store.problem != nil }, set: { if !$0 { store.problem = nil } })) {
+            Button("OK") { store.problem = nil }
+        } message: {
+            Text(store.problem ?? "")
+        }
         .alert("Couldn’t print", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK") { model.errorMessage = nil }
         } message: {
