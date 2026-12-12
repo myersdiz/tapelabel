@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- macOS icon grid: 824 x 824 body, 100 px margin, corner radius 185 -->
+  <rect x="102" y="102" width="820" height="820" rx="183" fill="#FFFFFF" stroke="#D9D9DE" stroke-width="4"/>
+  <g transform="scale(5.12) translate(28.5 45) scale(1.1)">
+  <path d="M80 64 H124 L116 73 L124 82 H80 Z" fill="#FFFFFF" stroke="#1B1D21" stroke-width="5.6" stroke-linejoin="round"/>
+  <path d="M20 10 H48 A36 36 0 0 1 84 46 V86 A4 4 0 0 1 80 90 H20 A12 12 0 0 1 8 78 V22 A12 12 0 0 1 20 10 Z" fill="#1B1D21"/>
+  <path d="M94 68.5 H106 M100 68.5 V77.5" stroke="#1B1D21" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="46" cy="46" r="23" fill="#F2C230"/>
+  <circle cx="46" cy="46" r="14" fill="none" stroke="#B88A0E" stroke-width="2"/>
+  <circle cx="46" cy="46" r="6" fill="#1B1D21"/>
+  </g>
+</svg>

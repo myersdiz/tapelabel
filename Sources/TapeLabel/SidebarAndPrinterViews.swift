@@ -46,6 +46,13 @@ struct LibrarySidebar: View {
             }
         }
         .listStyle(.sidebar)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            TapeLabelLogo()
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+                .padding(.bottom, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
         .searchable(text: $search, placement: .sidebar, prompt: "Search labels")
         .toolbar {
             ToolbarItem {

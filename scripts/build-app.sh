@@ -11,6 +11,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/TapeLabel"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+cp Resources/AppIcon.icns "$APP/Contents/Resources/"
+cp -R Resources/Fonts "$APP/Contents/Resources/"
 
 # Ad-hoc signature: enough for macOS to show the Bluetooth permission prompt and remember the answer.
 codesign --force --deep --sign - "$APP"

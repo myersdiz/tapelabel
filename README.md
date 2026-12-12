@@ -45,6 +45,8 @@ scripts/build-app.sh --install  # also copies it to /Applications
 swift test                      # protocol and renderer unit tests
 ```
 
+The logo's sources are the SVG files in `Resources/Logo`. After changing them, run `swift scripts/make-icon.swift` to regenerate `Resources/AppIcon.icns`.
+
 On first launch, macOS asks for Bluetooth permission. Turn the printer on with the lid closed; it appears as "Letratag …" in the printer menu at the left of the toolbar.
 
 ## Keyboard shortcuts
@@ -112,6 +114,8 @@ The protocol comes from community reverse-engineering:
 - [thermal-label LetraTag protocol notes](https://thermal-label.github.io/letratag/protocol/letratag-bt)
 
 This app is an independent Swift implementation and contains no code from those projects.
+
+The wordmark uses [Space Grotesk](https://github.com/floriankarsten/space-grotesk), included under the SIL Open Font License (`Resources/Fonts/OFL.txt`).
 
 ## License
 
