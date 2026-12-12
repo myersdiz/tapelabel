@@ -35,6 +35,10 @@ Any element can be printed white-on-black.
 - Xcode 15.3+ (Swift 5.10+) to build
 - A DYMO LetraTag 200B (LT-200B)
 
+## Install
+
+Once the first release is out, download the latest `TapeLabel-<version>.zip` from [Releases](https://github.com/myersdiz/tapelabel/releases), unzip it and move TapeLabel to Applications. Releases are signed with a Developer ID and notarized by Apple, so macOS opens them after the usual "downloaded from the internet" prompt.
+
 ## Build and run
 
 ```sh
@@ -42,12 +46,37 @@ git clone https://github.com/myersdiz/tapelabel.git
 cd tapelabel
 scripts/build-app.sh            # builds build/TapeLabel.app (ad-hoc signed)
 scripts/build-app.sh --install  # also copies it to /Applications
+scripts/build-app.sh --universal  # for Apple Silicon and Intel
 swift test                      # protocol and renderer unit tests
 ```
 
 The logo's sources are the SVG files in `Resources/Logo`. After changing them, run `swift scripts/make-icon.swift` to regenerate `Resources/AppIcon.icns`.
 
 On first launch, macOS asks for Bluetooth permission. Turn the printer on with the lid closed; it appears as "Letratag …" in the printer menu at the left of the toolbar.
+
+## Releasing
+
+`scripts/release.sh` builds a universal app, signs it with a Developer ID, has Apple notarize it, staples the result and zips it as `build/TapeLabel-<version>.zip`. With `--publish` it also creates the GitHub Release `v<version>` with the zip attached. It publishes only from a clean `main` that matches GitHub.
+
+Once per Mac, the Maintainer:
+
+1. Joins the [Apple Developer Program](https://developer.apple.com/programs/).
+2. Creates a **Developer ID Application** certificate in Xcode (Settings › Accounts › Manage Certificates) and checks it's listed by `security find-identity -v -p codesigning`.
+3. Saves notary credentials in the keychain, using an [app-specific password](https://support.apple.com/102654):
+   ```sh
+   xcrun notarytool store-credentials tapelabel-notary --apple-id <you@example.com> --team-id <TEAMID>
+   ```
+
+Then, for each release:
+
+```sh
+# Raise CFBundleShortVersionString (and CFBundleVersion) in Resources/Info.plist first.
+export TAPELABEL_SIGN_IDENTITY="Developer ID Application: <Name> (<TEAMID>)"
+scripts/release.sh            # builds, signs, notarizes and zips
+scripts/release.sh --publish  # the same, then creates the GitHub Release
+```
+
+No certificate, password or key is stored in the repository: the certificate and credentials stay in the keychain.
 
 ## Keyboard shortcuts
 
