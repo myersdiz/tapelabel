@@ -198,43 +198,24 @@ struct LabelPreview: View {
 
 struct SegmentStrip: View {
     @EnvironmentObject var model: AppModel
-    /// The Element a drag is hovering over, where the dragged one will land.
+    /// The Element being dragged, how far it has moved, and the Element it will land on.
+    @State private var dragging: Segment.ID?
+    @State private var dragOffset: CGFloat = 0
     @State private var dropTarget: Segment.ID?
+    /// Where each item sits in the strip, to find which one the pointer is over.
+    @State private var frames: [Segment.ID: CGRect] = [:]
 
     var body: some View {
         HStack(spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(model.design.segments) { seg in
-                        let selected = model.selection == seg.id
-                        let targeted = dropTarget == seg.id
-                        Button { model.selection = seg.id; model.showInspector = true } label: {
-                            Label(seg.summary.isEmpty ? seg.type.title : seg.summary, systemImage: seg.type == .symbol ? seg.symbolName : seg.type.systemImage)
-                                .lineLimit(1)
-                                .frame(maxWidth: 160)
-                                .padding(.horizontal, 10).padding(.vertical, 6)
-                                .background(selected ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 7))
-                                .overlay(RoundedRectangle(cornerRadius: 7).stroke(selected || targeted ? Color.accentColor : .clear,
-                                                                                  style: StrokeStyle(lineWidth: 1.5, dash: targeted ? [4, 2] : [])))
-                        }
-                        .buttonStyle(.plain)
-                        .draggable(seg.id.uuidString)
-                        .dropDestination(for: String.self) { items, _ in
-                            guard let dragged = items.first.flatMap(UUID.init(uuidString:)) else { return false }
-                            return model.moveElement(dragged, to: seg.id)
-                        } isTargeted: { over in
-                            if over { dropTarget = seg.id } else if dropTarget == seg.id { dropTarget = nil }
-                        }
-                        .contextMenu {
-                            Button("Duplicate") { model.selection = seg.id; model.duplicateSelected() }
-                            Button("Move Left") { model.selection = seg.id; model.moveSelected(by: -1) }
-                            Button("Move Right") { model.selection = seg.id; model.moveSelected(by: 1) }
-                            Divider()
-                            Button("Delete", role: .destructive) { model.selection = seg.id; model.removeSelected() }
-                        }
+                        chip(seg)
                     }
                 }
                 .padding(.vertical, 2)
+                .coordinateSpace(name: "strip")
+                .onPreferenceChange(ChipFrames.self) { frames = $0 }
             }
             Menu {
                 ForEach(SegmentType.allCases) { t in
@@ -246,6 +227,75 @@ struct SegmentStrip: View {
             .fixedSize()
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
+    }
+
+    private func chip(_ seg: Segment) -> some View {
+        let selected = model.selection == seg.id
+        let targeted = dropTarget == seg.id
+        let isDragged = dragging == seg.id
+        return Label(seg.summary.isEmpty ? seg.type.title : seg.summary, systemImage: seg.type == .symbol ? seg.symbolName : seg.type.systemImage)
+            .lineLimit(1)
+            .frame(maxWidth: 160)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(selected ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(selected || targeted ? Color.accentColor : .clear,
+                                                              style: StrokeStyle(lineWidth: 1.5, dash: targeted ? [4, 2] : [])))
+            .background(GeometryReader { g in
+                Color.clear.preference(key: ChipFrames.self, value: [seg.id: g.frame(in: .named("strip"))])
+            })
+            .contentShape(RoundedRectangle(cornerRadius: 7))
+            // Follows the pointer while dragged; the strip itself only changes on release.
+            .offset(x: isDragged ? dragOffset : 0)
+            .shadow(color: .black.opacity(isDragged ? 0.2 : 0), radius: 4, y: 1)
+            .zIndex(isDragged ? 1 : 0)
+            .onTapGesture { select(seg) }
+            .gesture(
+                DragGesture(minimumDistance: 4, coordinateSpace: .named("strip"))
+                    .onChanged { drag in
+                        dragging = seg.id
+                        dragOffset = drag.translation.width
+                        dropTarget = target(at: drag.location.x, dragging: seg.id)
+                    }
+                    .onEnded { _ in
+                        if let target = dropTarget { model.moveElement(seg.id, to: target) }
+                        dragging = nil
+                        dragOffset = 0
+                        dropTarget = nil
+                    }
+            )
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityAction { select(seg) }
+            .contextMenu {
+                Button("Duplicate") { model.selection = seg.id; model.duplicateSelected() }
+                Button("Move Left") { model.selection = seg.id; model.moveSelected(by: -1) }
+                Button("Move Right") { model.selection = seg.id; model.moveSelected(by: 1) }
+                Divider()
+                Button("Delete", role: .destructive) { model.selection = seg.id; model.removeSelected() }
+            }
+    }
+
+    /// The item under the pointer, or the first or last one when the pointer is past either end.
+    private func target(at x: CGFloat, dragging id: Segment.ID) -> Segment.ID? {
+        let ordered = model.design.segments.compactMap { seg in frames[seg.id].map { (seg.id, $0) } }
+        guard let first = ordered.first, let last = ordered.last else { return nil }
+        let hit = x < first.1.minX ? first.0
+            : x > last.1.maxX ? last.0
+            : ordered.first { x >= $0.1.minX - 3 && x <= $0.1.maxX + 3 }?.0
+        return hit == id ? nil : hit
+    }
+
+    private func select(_ seg: Segment) {
+        model.selection = seg.id
+        model.showInspector = true
+    }
+}
+
+private struct ChipFrames: PreferenceKey {
+    static let defaultValue: [Segment.ID: CGRect] = [:]
+    static func reduce(value: inout [Segment.ID: CGRect], nextValue: () -> [Segment.ID: CGRect]) {
+        value.merge(nextValue()) { $1 }
     }
 }
 
