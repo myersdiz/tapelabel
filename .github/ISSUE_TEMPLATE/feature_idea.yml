@@ -1,0 +1,18 @@
+name: Feature idea
+description: Suggest a new capability. Features are at the maintainer's discretion, with no promise they'll be built.
+labels: [enhancement, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        TapeLabel accepts fixes, not features, by default (see [CONTRIBUTING.md](https://github.com/myersdiz/tapelabel/blob/main/CONTRIBUTING.md)). Ideas are still welcome; please don't open a pull request for a feature unless this issue has been approved.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do that you can't today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea

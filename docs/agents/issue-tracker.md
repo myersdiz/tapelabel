@@ -22,6 +22,8 @@ File issues only into the user's own repo. Never file into `mattpocock/skills` (
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
 
+A **Feature** pull request from an **Outside contributor** with no approved issue is closed politely, linking `CONTRIBUTING.md` and asking for a Feature idea issue first. The Maintainer closes it; agents never close pull requests themselves.
+
 When set to `yes`, PRs run through the same labels and states as issues, using the `gh pr` equivalents:
 
 - **Read a PR**: `gh pr view <number>`, then `gh pr view <number> --comments` (off a TTY, `--comments` prints only the comments, not the body), and `gh pr diff <number>` for the diff.

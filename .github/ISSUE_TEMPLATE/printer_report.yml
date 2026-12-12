@@ -1,0 +1,37 @@
+name: Printer report
+description: Tell us how the test pattern printed on your LetraTag 200B.
+labels: [printer-report, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Print the test pattern (TapeLabel › Settings… › Print Test Pattern). The arrow should point to the top edge of the tape, the text should read left to right, and the whole box should be visible. A photo helps a lot.
+  - type: dropdown
+    id: result
+    attributes:
+      label: How did it print?
+      options:
+        - Perfect with the default settings
+        - Correct after changing settings
+        - Couldn't get it right
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings that worked
+      description: Anything you changed in Settings (printable rows, feed dots per mm, stretch, flip, row offset, chunk size, write mode).
+  - type: input
+    id: firmware
+    attributes:
+      label: Printer firmware (if known)
+  - type: input
+    id: tape
+    attributes:
+      label: Tape type
+      placeholder: e.g. white paper 12 mm
+  - type: textarea
+    id: photo
+    attributes:
+      label: Photo of the printed label
+      description: Drag an image here.

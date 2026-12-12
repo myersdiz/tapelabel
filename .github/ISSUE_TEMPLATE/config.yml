@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Contribution policy
+    url: https://github.com/myersdiz/tapelabel/blob/main/CONTRIBUTING.md
+    about: TapeLabel accepts fixes and printer reports. Features are at the maintainer's discretion.

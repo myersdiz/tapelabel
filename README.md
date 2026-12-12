@@ -95,6 +95,10 @@ Sources/
 
 A print job is a 9-byte header (`FF F0 12 34`, a little-endian body length and a checksum), then numbered chunks of the body. The body consists of `ESC s` (start), `ESC D` (one 4-byte column per dot of tape length), `ESC E` (feed), `ESC A` (status) and `ESC Q` (end). The printer answers with `1B 52 <code>` notifications.
 
+## Contributing
+
+Bug reports, printer reports and fixes are welcome; features are at the maintainer's discretion. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Agent skills
 
 `.claude/skills/` holds Matt Pocock's [engineering skills](https://github.com/mattpocock/skills) (MIT) for Claude Code, such as `/wayfinder`, `/tdd`, `/to-spec`, `/implement` and `/code-review`. See [.claude/skills/README.md](.claude/skills/README.md).
