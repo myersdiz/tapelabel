@@ -62,8 +62,10 @@ struct ContentView: View {
                     .help("Printer connection")
             }
             ToolbarItemGroup(placement: .primaryAction) {
-                Stepper(value: $model.copies, in: 1...50) {
+                // A toolbar hides a Stepper's own label, so the count is shown beside it.
+                HStack(spacing: 4) {
                     Text("\(model.copies) \(model.copies == 1 ? "copy" : "copies")").monospacedDigit()
+                    Stepper("Copies", value: $model.copies, in: 1...50).labelsHidden()
                 }
                 .help("Number of copies")
                 Button { model.printOrConnect() } label: {
