@@ -67,7 +67,14 @@ final class LabelStore: ObservableObject {
     var saved: [LabelDesign] { library.saved }
     var history: [LabelDesign] { library.history }
 
-    private let url: URL
+    /// A problem reading or saving the library, to show the user.
+    @Published var problem: String?
+
+    private let file: LibraryFile
+    /// Set when the library file couldn't be read or moved aside: saving would overwrite it.
+    private var savingBlocked = false
+    /// Set after a failed save has been reported, until a save works again.
+    private var saveFailureReported = false
     private var loading = false
     private var writeTask: Task<Void, Never>?
     private var dirty = false
@@ -76,11 +83,20 @@ final class LabelStore: ObservableObject {
     init() {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("TapeLabel", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        url = dir.appendingPathComponent("library.json")
+        file = LibraryFile(url: dir.appendingPathComponent("library.json"))
         loading = true
-        if let data = try? Data(contentsOf: url), let lib = try? JSONDecoder().decode(LabelLibrary.self, from: data) {
+        switch file.load() {
+        case .empty:
+            break
+        case .loaded(let lib):
             library = lib
+        case .unreadable(let movedTo?, let reason):
+            problem = "Your saved labels couldn’t be read, so TapeLabel started with an empty library. "
+                + "The file was kept as “\(movedTo.lastPathComponent)” in \(dir.path).\n\n\(reason)"
+        case .unreadable(nil, let reason):
+            savingBlocked = true
+            problem = "Your saved labels couldn’t be read, and TapeLabel won’t save changes so the file isn’t overwritten. "
+                + "It’s at \(file.url.path).\n\n\(reason)"
         }
         loading = false
         terminateObserver = NotificationCenter.default.addObserver(
@@ -91,7 +107,7 @@ final class LabelStore: ObservableObject {
     }
 
     private func scheduleWrite() {
-        guard !loading else { return }
+        guard !loading, !savingBlocked else { return }
         dirty = true
         writeTask?.cancel()
         writeTask = Task { [weak self] in
@@ -105,9 +121,17 @@ final class LabelStore: ObservableObject {
     func flush() {
         writeTask?.cancel()
         writeTask = nil
-        guard dirty else { return }
-        dirty = false
-        if let data = try? JSONEncoder().encode(library) { try? data.write(to: url, options: .atomic) }
+        guard dirty, !savingBlocked else { return }
+        do {
+            try file.save(library)
+            dirty = false
+            saveFailureReported = false
+        } catch {
+            // Keep the changes and try again with the next one. Say so once, not on every retry.
+            guard !saveFailureReported else { return }
+            saveFailureReported = true
+            problem = "Your labels couldn’t be saved. TapeLabel will keep trying.\n\n\(error.localizedDescription)"
+        }
     }
 
     /// Applies a change only if it changes something, so unchanged edits don't redraw or write.

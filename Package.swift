@@ -13,6 +13,6 @@ let package = Package(
         .target(name: "LetraTagKit"),
         // SwiftUI app + CoreBluetooth transport.
         .executableTarget(name: "TapeLabel", dependencies: ["LetraTagKit"]),
-        .testTarget(name: "LetraTagKitTests", dependencies: ["LetraTagKit"]),
+        .testTarget(name: "LetraTagKitTests", dependencies: ["LetraTagKit"], resources: [.copy("Fixtures")]),
     ]
 )
