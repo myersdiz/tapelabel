@@ -8,6 +8,28 @@ A native macOS app that designs labels and prints them on a DYMO LetraTag 200B o
 The DYMO LetraTag 200B (LT-200B), on any firmware. The only printer TapeLabel promises to work with.
 _Avoid_: LetraTag (ambiguous across models), device
 
+## Labels
+
+**Label**:
+One design to print on tape: a row of **Elements** in order, plus settings for the whole label, such as its length, margins and frame.
+_Avoid_: design, tag, document
+
+**Element**:
+One piece of a **Label**: text, a date, a symbol, a QR code, a barcode, an image or a space.
+_Avoid_: segment, item, block, component
+
+**Template**:
+A ready-made **Label** that ships with the app. Opening one starts a new **Label** based on it and leaves the **Template** unchanged.
+_Avoid_: preset, sample
+
+**My Labels**:
+The **Labels** the user has made, which the app keeps without being asked.
+_Avoid_: library, saved labels, bookmarks
+
+**Recently Printed**:
+The **Labels** printed most recently, newest first.
+_Avoid_: history
+
 ## Contributions
 
 **Maintainer**:
