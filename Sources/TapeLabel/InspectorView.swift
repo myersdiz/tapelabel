@@ -20,6 +20,7 @@ struct SegmentInspector: View {
 struct SegmentEditor: View {
     @Binding var segment: Segment
     @EnvironmentObject var model: AppModel
+    @FocusState private var textFocused: Bool
 
     var body: some View {
         Form {
@@ -57,6 +58,15 @@ struct SegmentEditor: View {
             }
         }
         .formStyle(.grouped)
+        .task {
+            // A Text Element that was just added: put the cursor in it with the placeholder selected,
+            // so typing replaces it.
+            guard model.focusTextOf == segment.id else { return }
+            model.focusTextOf = nil
+            textFocused = true
+            try? await Task.sleep(for: .milliseconds(50))
+            NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil)
+        }
     }
 
     // MARK: Text
@@ -64,6 +74,7 @@ struct SegmentEditor: View {
     private var textContent: some View {
         VStack(alignment: .leading, spacing: 6) {
             TextEditor(text: $segment.text)
+                .focused($textFocused)
                 .font(.body)
                 .frame(minHeight: 60, maxHeight: 120)
                 .scrollContentBackground(.hidden)

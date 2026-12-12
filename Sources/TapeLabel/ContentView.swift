@@ -54,7 +54,9 @@ struct ContentView: View {
                     .inspectorColumnWidth(min: 260, ideal: 300, max: 400)
             }
         }
-        .navigationTitle($model.design.name)
+        .navigationTitle(Binding(
+            get: { WindowTitle.text(name: model.design.name, isNew: !store.library.contains(model.design.id)) },
+            set: { model.design.name = WindowTitle.name(from: $0) }))
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Button { model.showPrinterList.toggle() } label: { PrinterStatusLabel() }
@@ -323,6 +325,7 @@ struct LabelSettingsForm: View {
     var body: some View {
         Form {
             Section("Label") {
+                TextField("Name", text: $model.design.name)
                 Picker("Length", selection: $model.design.lengthMode) {
                     Text("Fit to content").tag(LengthMode.auto)
                     Text("Fixed").tag(LengthMode.fixed)

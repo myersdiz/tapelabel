@@ -146,6 +146,8 @@ final class AppModel: ObservableObject {
         }
     }
     @Published var selection: Segment.ID?
+    /// A Text Element just added: the inspector puts the cursor in its text, with the placeholder selected.
+    @Published var focusTextOf: Segment.ID?
     @Published var copies = 1
     @Published var status: String?
     @Published var errorMessage: String?
@@ -301,6 +303,10 @@ final class AppModel: ObservableObject {
         let insertAt = design.segments.firstIndex { $0.id == selection }.map { $0 + 1 } ?? design.segments.endIndex
         perform("Add \(type.title)") { design.segments.insert(seg, at: insertAt) }
         selection = seg.id
+        if type == .text {
+            showInspector = true
+            focusTextOf = seg.id
+        }
     }
 
     func removeSelected() {
