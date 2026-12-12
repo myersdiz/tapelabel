@@ -1,0 +1,244 @@
+import LetraTagKit
+import SwiftUI
+
+// MARK: - Library sidebar
+
+struct LibrarySidebar: View {
+    @EnvironmentObject var model: AppModel
+    @EnvironmentObject var store: LabelStore
+    @State private var search = ""
+
+    private func matches(_ d: LabelDesign) -> Bool {
+        search.isEmpty || d.name.localizedCaseInsensitiveContains(search)
+            || d.segments.contains { $0.summary.localizedCaseInsensitiveContains(search) }
+    }
+
+    var body: some View {
+        List {
+            Section("My Labels") {
+                if store.saved.isEmpty {
+                    Text("Press ⌘S to save a label here.").foregroundStyle(.secondary).font(.callout)
+                }
+                ForEach(store.saved.filter(matches)) { d in
+                    row(d, icon: "bookmark")
+                        .contextMenu {
+                            Button("Open a Copy") { model.open(d, asCopy: true) }
+                            Button("Delete", role: .destructive) { store.delete(d.id) }
+                        }
+                }
+            }
+            Section("Recently Printed") {
+                ForEach(store.history.filter(matches)) { d in
+                    row(d, icon: "clock")
+                        .contextMenu {
+                            Button("Remove from History") { store.history.removeAll { $0.id == d.id } }
+                            Button("Clear History", role: .destructive) { store.history.removeAll() }
+                        }
+                }
+            }
+            Section("Templates") {
+                ForEach(LabelDesign.templates.filter(matches)) { d in
+                    Button { model.open(d, asCopy: true) } label: {
+                        Label(d.name, systemImage: "square.on.square.dashed")
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .listStyle(.sidebar)
+        .searchable(text: $search, placement: .sidebar, prompt: "Search labels")
+        .toolbar {
+            ToolbarItem {
+                Button { model.newLabel() } label: { Label("New Label", systemImage: "square.and.pencil") }
+                    .help("New label (⌘N)")
+            }
+        }
+    }
+
+    private func row(_ d: LabelDesign, icon: String) -> some View {
+        Button { model.open(d, asCopy: icon == "clock") } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Label(d.name, systemImage: icon)
+                    .fontWeight(model.design.id == d.id ? .semibold : .regular)
+                Text(d.segments.map(\.summary).joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .padding(.leading, 24)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Printer status & popover
+
+struct PrinterStatusLabel: View {
+    @EnvironmentObject var printer: PrinterManager
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 8, height: 8)
+            Text(text).lineLimit(1)
+        }
+    }
+
+    private var color: Color {
+        switch printer.state {
+        case .connected: .green
+        case .printing: .blue
+        case .connecting, .scanning: .yellow
+        default: .red
+        }
+    }
+
+    private var text: String {
+        switch printer.state {
+        case .bluetoothOff: "Bluetooth off"
+        case .unauthorized: "No Bluetooth permission"
+        case .idle: "No printer"
+        case .scanning: "Searching…"
+        case .connecting: "Connecting…"
+        case .connected: printer.connectedName ?? "Connected"
+        case .printing(let c, let n): n > 1 ? "Printing \(c)/\(n)…" : "Printing…"
+        }
+    }
+}
+
+struct PrinterPopover: View {
+    @EnvironmentObject var printer: PrinterManager
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                PrinterStatusLabel().font(.headline)
+                Spacer()
+                if printer.isConnected {
+                    Button("Disconnect") { printer.disconnect() }
+                }
+            }
+            Divider()
+            HStack {
+                Text("Nearby printers").font(.subheadline).foregroundStyle(.secondary)
+                Spacer()
+                if printer.state == .scanning { ProgressView().controlSize(.small) }
+                Button("Scan") { printer.startScan() }
+                    .disabled(printer.state == .bluetoothOff || printer.state == .unauthorized)
+            }
+            if printer.discovered.isEmpty {
+                Text("Turn the printer on and close its lid. It shows up here as “Letratag …”.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(printer.discovered) { d in
+                HStack {
+                    Image(systemName: "printer")
+                    VStack(alignment: .leading) {
+                        Text(d.name)
+                        Text("Signal \(d.rssi) dBm").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if printer.connectedName != nil && printer.isConnected && printer.connectedName == d.name {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    } else {
+                        Button("Connect") { printer.connect(d.id) }
+                    }
+                }
+            }
+            if printer.state == .unauthorized {
+                Text("Allow TapeLabel in System Settings › Privacy & Security › Bluetooth.")
+                    .font(.callout).foregroundStyle(.red)
+            }
+            DisclosureGroup("Log") { LogView().frame(height: 160) }
+        }
+        .padding()
+        .frame(width: 360)
+    }
+}
+
+struct LogView: View {
+    @EnvironmentObject var printer: PrinterManager
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(printer.log) { line in
+                        Text("\(line.date.formatted(date: .omitted, time: .standard))  \(line.text)")
+                            .font(.system(size: 10, design: .monospaced))
+                            .textSelection(.enabled)
+                            .id(line.id)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .onChange(of: printer.log.count) {
+                if let last = printer.log.last { proxy.scrollTo(last.id, anchor: .bottom) }
+            }
+        }
+        .padding(6)
+        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+    }
+}
+
+// MARK: - Settings (calibration)
+
+struct SettingsView: View {
+    @EnvironmentObject var model: AppModel
+    @EnvironmentObject var printer: PrinterManager
+
+    @AppStorage(Prefs.printableRows) private var printableRows = 30
+    @AppStorage(Prefs.columnsPerMM) private var columnsPerMM = 7.87
+    @AppStorage(Prefs.stretch) private var stretch = 2.0
+    @AppStorage(Prefs.flipVertical) private var flipVertical = true
+    @AppStorage(Prefs.rowOffset) private var rowOffset = 1
+    @AppStorage(Prefs.skipChunk27) private var skipChunk27 = true
+    @AppStorage(Prefs.writeMode) private var writeMode = "auto"
+    @AppStorage(Prefs.resultTimeoutKey) private var resultTimeout = 30.0
+    @AppStorage(Prefs.verbose) private var verbose = false
+    @AppStorage(Prefs.chunkMode) private var chunkMode = "fitPacket"
+
+    var body: some View {
+        Form {
+            Section {
+                Text("DYMO doesn’t publish this printer’s protocol, so these settings come from community reverse-engineering. Print the test pattern: the arrow should point to the top edge of the tape, and the text should read left to right with the whole box visible.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Print Test Pattern") { model.printTestPattern() }
+                    .disabled(!printer.isConnected || printer.isPrinting)
+            }
+            Section("Geometry") {
+                Stepper("Printable rows: \(printableRows)", value: $printableRows, in: 16...32)
+                LabeledSlider(title: "Feed dots per mm", value: $columnsPerMM, range: 3...16, step: 0.01)
+                LabeledSlider(title: "Dot aspect (stretch)", value: $stretch, range: 0.5...4, step: 0.1)
+            }
+            Section("Bit layout") {
+                Toggle("Flip vertically (upside-down output)", isOn: $flipVertical)
+                Stepper("Row offset: \(rowOffset)", value: $rowOffset, in: -4...4)
+            }
+            Section("Transport") {
+                Picker("Write mode", selection: $writeMode) {
+                    Text("Automatic").tag("auto")
+                    Text("With response").tag("withResponse")
+                    Text("Without response").tag("withoutResponse")
+                }
+                Picker("Chunk size", selection: $chunkMode) {
+                    Text("Fit one Bluetooth packet").tag("fitPacket")
+                    Text("500 bytes (reference code)").tag("legacy500")
+                }
+                .help("500-byte chunks become multi-part long writes on macOS; if labels print twice, use “Fit one Bluetooth packet”.")
+                Toggle("Skip chunk index 27 (as the vendor app does)", isOn: $skipChunk27)
+                LabeledSlider(title: "Status timeout", value: $resultTimeout, range: 5...120, unit: "s")
+                Toggle("Verbose log", isOn: $verbose)
+            }
+            Section {
+                Button("Restore Defaults") {
+                    for k in [Prefs.printableRows, Prefs.columnsPerMM, Prefs.stretch, Prefs.flipVertical, Prefs.rowOffset,
+                              Prefs.skipChunk27, Prefs.writeMode, Prefs.chunkMode, Prefs.resultTimeoutKey, Prefs.verbose] {
+                        UserDefaults.standard.removeObject(forKey: k)
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 480, height: 620)
+    }
+}

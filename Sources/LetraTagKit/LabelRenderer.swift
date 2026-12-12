@@ -1,0 +1,382 @@
+import AppKit
+import CoreImage
+import CoreImage.CIFilterBuiltins
+
+/// Physical geometry of the printer. Defaults are best guesses and can be calibrated in Settings.
+public struct RenderSettings: Codable, Hashable, Sendable {
+    /// Printable head rows (30 per ysfchn; the head has 32).
+    public var printableRows: Int
+    /// Feed columns per millimetre of tape.
+    public var columnsPerMM: Double
+    /// Feed columns per head row. Dots are about twice as tall as they are wide.
+    public var stretch: Double
+
+    public init(printableRows: Int = 30, columnsPerMM: Double = 7.87, stretch: Double = 2) {
+        self.printableRows = printableRows
+        self.columnsPerMM = columnsPerMM
+        self.stretch = stretch
+    }
+
+    /// Head rows per millimetre (across the tape).
+    public var rowsPerMM: Double { columnsPerMM / stretch }
+}
+
+public struct RenderResult: Sendable {
+    public var bitmap: LabelBitmap
+    public var warnings: [String]
+    public var lengthMM: Double
+}
+
+/// Renders a `LabelDesign` into a 1-bit print bitmap.
+///
+/// Drawing happens in "logical" units where 1 unit = one head row, which is
+/// square on paper. The context is scaled by `stretch` horizontally, so one
+/// logical unit becomes `stretch` feed columns.
+public enum LabelRenderer {
+    private struct Placed {
+        var segment: Segment
+        var width: Double   // logical
+        var draw: (CGContext, CGRect) -> Void
+    }
+
+    public static func render(_ design: LabelDesign, settings: RenderSettings = .init(), now: Date = Date()) -> RenderResult {
+        let H = Double(settings.printableRows)
+        let k = settings.stretch
+        let mm = { (v: Double) in v * settings.columnsPerMM / k }   // mm -> logical
+        var warnings: [String] = []
+
+        let frameInset: Double = switch design.frame {
+        case .none: 0
+        case .double: 5
+        case .pill: 3
+        default: 3
+        }
+        let contentH = H - 2 * frameInset
+        let contentRect0 = CGRect(x: 0, y: frameInset, width: 0, height: contentH)
+
+        // Measure every segment.
+        var placed: [Placed] = []
+        for seg in design.segments {
+            if let p = place(seg, height: contentH, settings: settings, now: now, warnings: &warnings) {
+                placed.append(p)
+            }
+        }
+        let spacing = mm(design.segmentSpacingMM)
+        let contentW = placed.reduce(0) { $0 + $1.width } + spacing * Double(max(0, placed.count - 1))
+        let margin = mm(design.marginMM)
+        let hInset = design.frame == .none ? 0 : frameInset + (design.frame == .pill ? contentH / 2 : 2)
+
+        var total: Double
+        switch design.lengthMode {
+        case .auto:
+            total = contentW + 2 * hInset + 2 * margin
+        case .fixed:
+            total = mm(design.fixedLengthMM)
+            if contentW + 2 * hInset + 2 * margin > total + 0.5 {
+                warnings.append("Content is longer than the fixed label length and will be cut off.")
+            }
+        }
+        total = max(total, mm(5))
+
+        let columns = max(1, Int((total * k).rounded(.up)))
+        let rows = settings.printableRows
+        let maxColumns = 8000
+        if columns > maxColumns { warnings.append("Label is very long (\(columns) columns); the printer may reject it.") }
+
+        guard let ctx = CGContext(data: nil, width: columns, height: rows, bitsPerComponent: 8, bytesPerRow: columns,
+                                  space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else {
+            return RenderResult(bitmap: LabelBitmap(width: 1, height: rows), warnings: ["Render failed"], lengthMM: 0)
+        }
+        ctx.setFillColor(gray: 1, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: columns, height: rows))
+        ctx.scaleBy(x: k, y: 1)
+
+        let ns = NSGraphicsContext(cgContext: ctx, flipped: false)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ns
+        defer { NSGraphicsContext.restoreGraphicsState() }
+
+        // Frame
+        let frameRect = CGRect(x: margin, y: 0, width: total - 2 * margin, height: H)
+        drawFrame(design.frame, in: frameRect, ctx: ctx)
+
+        // Content start x
+        let innerX = frameRect.minX + hInset
+        let innerW = frameRect.width - 2 * hInset
+        var x: Double = switch design.contentAlignment {
+        case .leading: innerX
+        case .center: innerX + (innerW - contentW) / 2
+        case .trailing: innerX + innerW - contentW
+        }
+
+        var ditherRects: [CGRect] = []   // in columns, y-up
+        var invertRects: [CGRect] = []
+        var thresholdRects: [(CGRect, Double)] = []
+        ctx.saveGState()
+        ctx.clip(to: CGRect(x: frameRect.minX + (design.frame == .none ? 0 : 1), y: 0,
+                            width: frameRect.width - (design.frame == .none ? 0 : 2), height: H))
+        for p in placed {
+            let r = CGRect(x: x, y: contentRect0.minY, width: p.width, height: contentH)
+            p.draw(ctx, r)
+            let colRect = CGRect(x: r.minX * k, y: r.minY, width: r.width * k, height: r.height)
+            if p.segment.type == .image {
+                if p.segment.dither { ditherRects.append(colRect) } else { thresholdRects.append((colRect, p.segment.threshold)) }
+            }
+            if p.segment.inverted { invertRects.append(colRect.insetBy(dx: -k, dy: 0)) }
+            x += p.width + spacing
+        }
+        ctx.restoreGState()
+
+        // Quantize to 1 bit.
+        guard let data = ctx.data else {
+            return RenderResult(bitmap: LabelBitmap(width: 1, height: rows), warnings: ["Render failed"], lengthMM: 0)
+        }
+        let gray = data.bindMemory(to: UInt8.self, capacity: columns * rows)
+        var lum = [Double](repeating: 1, count: columns * rows)
+        for i in 0..<(columns * rows) { lum[i] = Double(gray[i]) / 255 }
+
+        // Memory row 0 is the top of the image (highest y in drawing coordinates).
+        func contains(_ rects: [CGRect], col: Int, row: Int) -> Bool {
+            let py = Double(rows - 1 - row) + 0.5
+            let px = Double(col) + 0.5
+            return rects.contains { $0.contains(CGPoint(x: px, y: py)) }
+        }
+
+        for row in 0..<rows {
+            for col in 0..<columns where !invertRects.isEmpty && contains(invertRects, col: col, row: row) {
+                lum[row * columns + col] = 1 - lum[row * columns + col]
+            }
+        }
+
+        var bitmap = LabelBitmap(width: columns, height: rows)
+        // Floyd–Steinberg inside image regions, plain threshold elsewhere.
+        var mask = [Bool](repeating: false, count: columns * rows)
+        if !ditherRects.isEmpty {
+            for row in 0..<rows { for col in 0..<columns { mask[row * columns + col] = contains(ditherRects, col: col, row: row) } }
+        }
+        for row in 0..<rows {
+            for col in 0..<columns {
+                let i = row * columns + col
+                let old = lum[i]
+                var cut = 0.5
+                if !thresholdRects.isEmpty {
+                    let pt = CGPoint(x: Double(col) + 0.5, y: Double(rows - 1 - row) + 0.5)
+                    if let t = thresholdRects.first(where: { $0.0.contains(pt) }) { cut = t.1 }
+                }
+                let black = old < cut
+                bitmap[col, row] = black
+                guard mask[i] else { continue }
+                let err = old - (black ? 0 : 1)
+                func spread(_ dx: Int, _ dy: Int, _ f: Double) {
+                    let c = col + dx, r = row + dy
+                    guard c >= 0, c < columns, r < rows, mask[r * columns + c] else { return }
+                    lum[r * columns + c] += err * f
+                }
+                spread(1, 0, 7.0 / 16); spread(-1, 1, 3.0 / 16); spread(0, 1, 5.0 / 16); spread(1, 1, 1.0 / 16)
+            }
+        }
+
+        if design.invert { bitmap.pixels = bitmap.pixels.map { !$0 } }
+        if design.mirror {
+            var m = bitmap
+            for row in 0..<rows { for col in 0..<columns { m[col, row] = bitmap[columns - 1 - col, row] } }
+            bitmap = m
+        }
+
+        return RenderResult(bitmap: bitmap, warnings: warnings, lengthMM: Double(columns) / settings.columnsPerMM)
+    }
+
+    // MARK: - Segments
+
+    private static func place(_ seg: Segment, height h: Double, settings: RenderSettings, now: Date, warnings: inout [String]) -> Placed? {
+        let k = settings.stretch
+        switch seg.type {
+        case .text, .date:
+            var string = seg.text
+            if seg.type == .date {
+                let f = DateFormatter()
+                f.dateFormat = seg.dateFormat
+                string = f.string(from: now.addingTimeInterval(Double(seg.dateOffsetDays) * 86_400))
+            }
+            guard !string.isEmpty else { return nil }
+            let lines = string.components(separatedBy: "\n")
+            let attr = attributed(string, seg: seg, lineCount: lines.count, height: h)
+            let size = attr.boundingRect(with: CGSize(width: 100_000, height: 100_000), options: [.usesLineFragmentOrigin]).size
+            if size.height > h + 0.5 { warnings.append("Text “\(lines[0])” is taller than the tape and will be clipped.") }
+            if lines.count > 3 { warnings.append("More than 3 lines of text will be very small.") }
+            return Placed(segment: seg, width: ceil(size.width)) { _, r in
+                let y = r.midY - size.height / 2
+                attr.draw(with: CGRect(x: r.minX, y: y, width: r.width, height: size.height), options: [.usesLineFragmentOrigin])
+            }
+
+        case .symbol:
+            // Rasterize large, then let CoreGraphics scale down (NSImage symbol drawing is unreliable in offscreen contexts).
+            let config = NSImage.SymbolConfiguration(pointSize: 128, weight: seg.bold ? .bold : .regular)
+                .applying(NSImage.SymbolConfiguration(paletteColors: [.black]))
+            guard let img = NSImage(systemSymbolName: seg.symbolName, accessibilityDescription: nil)?.withSymbolConfiguration(config),
+                  let cg = rasterize(img) else {
+                warnings.append("Unknown symbol “\(seg.symbolName)”.")
+                return nil
+            }
+            let sh = h
+            let w = Double(cg.width) / Double(cg.height) * sh
+            return Placed(segment: seg, width: w) { ctx, r in
+                ctx.interpolationQuality = .high
+                ctx.draw(cg, in: CGRect(x: r.minX, y: r.midY - sh / 2, width: w, height: sh))
+            }
+
+        case .qrCode:
+            let f = CIFilter.qrCodeGenerator()
+            f.message = Data(seg.payload.utf8)
+            f.correctionLevel = "L"
+            guard let cg = ciImage(f.outputImage) else { return nil }
+            let n = Double(cg.width)
+            var module = floor(h / n)
+            if module < 1 {
+                warnings.append("QR code has too much data for 12 mm tape (\(Int(n)) modules, max \(Int(h))). Shorten it, or it won't scan.")
+                module = h / n
+            }
+            let side = module * n
+            return Placed(segment: seg, width: side) { ctx, r in
+                ctx.interpolationQuality = .none
+                ctx.draw(cg, in: CGRect(x: r.minX, y: r.midY - side / 2, width: side, height: side))
+            }
+
+        case .barcode:
+            let f = CIFilter.code128BarcodeGenerator()
+            f.message = Data(seg.payload.utf8)
+            f.quietSpace = 0
+            f.barcodeHeight = 1
+            guard let cg = ciImage(f.outputImage) else {
+                warnings.append("Barcode text must be plain ASCII.")
+                return nil
+            }
+            let w = Double(cg.width * max(1, seg.moduleWidth)) / k
+            return Placed(segment: seg, width: w) { ctx, r in
+                ctx.interpolationQuality = .none
+                ctx.draw(cg, in: CGRect(x: r.minX, y: r.minY, width: w, height: r.height))
+            }
+
+        case .image:
+            guard let data = seg.imageData, let img = NSImage(data: data),
+                  let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+                warnings.append("Image segment has no image.")
+                return nil
+            }
+            let aspect = Double(cg.width) / Double(max(1, cg.height))
+            let w = h * aspect
+            return Placed(segment: seg, width: w) { ctx, r in
+                ctx.saveGState()
+                ctx.interpolationQuality = .high
+                ctx.setFillColor(gray: 1, alpha: 1)   // flatten transparency onto white
+                ctx.fill(r)
+                ctx.draw(cg, in: r)
+                ctx.restoreGState()
+            }
+
+        case .spacer:
+            return Placed(segment: seg, width: seg.widthMM * settings.columnsPerMM / k) { _, _ in }
+        }
+    }
+
+    private static func attributed(_ s: String, seg: Segment, lineCount: Int, height: Double) -> NSAttributedString {
+        func font(_ size: Double) -> NSFont {
+            var traits: NSFontTraitMask = []
+            if seg.bold { traits.insert(.boldFontMask) }
+            if seg.italic { traits.insert(.italicFontMask) }
+            let fm = NSFontManager.shared
+            var f = fm.font(withFamily: seg.fontFamily, traits: traits, weight: 5, size: size)
+                ?? NSFont.systemFont(ofSize: size, weight: seg.bold ? .bold : .regular)
+            if seg.bold && !fm.traits(of: f).contains(.boldFontMask) { f = fm.convert(f, toHaveTrait: .boldFontMask) }
+            if seg.italic && !fm.traits(of: f).contains(.italicFontMask) { f = fm.convert(f, toHaveTrait: .italicFontMask) }
+            return f
+        }
+        func lineHeight(_ f: NSFont) -> Double { ceil(f.ascender - f.descender) }
+
+        var size = seg.fontSize
+        if size <= 0 {
+            // Largest size whose lines fit the available height.
+            var lo = 3.0, hi = 200.0
+            for _ in 0..<20 {
+                let mid = (lo + hi) / 2
+                if lineHeight(font(mid)) * Double(lineCount) <= height { lo = mid } else { hi = mid }
+            }
+            size = lo
+        }
+        let f = font(size)
+        let para = NSMutableParagraphStyle()
+        para.minimumLineHeight = lineHeight(f)
+        para.maximumLineHeight = lineHeight(f)
+        para.alignment = switch seg.alignment { case .leading: .left; case .center: .center; case .trailing: .right }
+        var attrs: [NSAttributedString.Key: Any] = [
+            .font: f, .foregroundColor: NSColor.black, .paragraphStyle: para, .kern: seg.letterSpacing,
+        ]
+        if seg.underline { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+        if seg.strikethrough { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+        return NSAttributedString(string: s, attributes: attrs)
+    }
+
+    private static func rasterize(_ img: NSImage) -> CGImage? {
+        let size = img.size
+        let w = Int(size.width.rounded(.up)), h = Int(size.height.rounded(.up))
+        guard w > 0, h > 0, let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                                space: CGColorSpaceCreateDeviceRGB(),
+                                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        img.draw(in: CGRect(x: 0, y: 0, width: size.width, height: size.height))
+        NSGraphicsContext.restoreGraphicsState()
+        return ctx.makeImage()
+    }
+
+    private static func ciImage(_ image: CIImage?) -> CGImage? {
+        guard let image else { return nil }
+        return CIContext(options: [.useSoftwareRenderer: true]).createCGImage(image, from: image.extent)
+    }
+
+    // MARK: - Frames
+
+    private static func drawFrame(_ style: FrameStyle, in r: CGRect, ctx: CGContext) {
+        guard style != .none else { return }
+        ctx.saveGState()
+        ctx.setStrokeColor(gray: 0, alpha: 1)
+        ctx.setLineWidth(1)
+        let inner = r.insetBy(dx: 0.5, dy: 0.5)
+        switch style {
+        case .none: break
+        case .box:
+            ctx.stroke(inner)
+        case .rounded:
+            ctx.addPath(CGPath(roundedRect: inner, cornerWidth: 5, cornerHeight: 5, transform: nil)); ctx.strokePath()
+        case .pill:
+            let rad = inner.height / 2
+            ctx.addPath(CGPath(roundedRect: inner, cornerWidth: rad, cornerHeight: rad, transform: nil)); ctx.strokePath()
+        case .double:
+            ctx.stroke(inner)
+            ctx.stroke(inner.insetBy(dx: 2, dy: 2))
+        case .dashed:
+            ctx.setLineDash(phase: 0, lengths: [3, 2])
+            ctx.stroke(inner)
+        case .brackets:
+            let t = min(6, inner.width / 4)
+            for (x, dir) in [(inner.minX, 1.0), (inner.maxX, -1.0)] {
+                ctx.move(to: CGPoint(x: x + t * dir, y: inner.maxY))
+                ctx.addLine(to: CGPoint(x: x, y: inner.maxY))
+                ctx.addLine(to: CGPoint(x: x, y: inner.minY))
+                ctx.addLine(to: CGPoint(x: x + t * dir, y: inner.minY))
+            }
+            ctx.strokePath()
+        }
+        ctx.restoreGState()
+    }
+}
+
+public extension LabelRenderer {
+    /// A calibration print: an up arrow and "TOP" inside a box frame, so orientation, mirroring and clipped rows are easy to spot.
+    static func testPattern(settings: RenderSettings) -> LabelBitmap {
+        var d = LabelDesign(name: "Test", segments: [.symbol("arrow.up"), .text("TOP  ABC 123", bold: true), .symbol("arrow.right")])
+        d.marginMM = 2
+        d.frame = .box
+        return render(d, settings: settings).bitmap
+    }
+}

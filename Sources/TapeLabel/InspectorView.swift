@@ -1,0 +1,284 @@
+import AppKit
+import LetraTagKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct SegmentInspector: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        if let i = model.design.segments.firstIndex(where: { $0.id == model.selection }) {
+            SegmentEditor(segment: $model.design.segments[i])
+                .id(model.design.segments[i].id)
+        } else {
+            ContentUnavailableView("No Element Selected", systemImage: "square.dashed",
+                                   description: Text("Select an element below the preview, or add one with ＋."))
+        }
+    }
+}
+
+struct SegmentEditor: View {
+    @Binding var segment: Segment
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        Form {
+            Section {
+                switch segment.type {
+                case .text: textContent
+                case .date: dateContent
+                case .symbol: symbolContent
+                case .qrCode: qrContent
+                case .barcode: barcodeContent
+                case .image: imageContent
+                case .spacer:
+                    LabeledSlider(title: "Width", value: $segment.widthMM, range: 1...60, unit: "mm")
+                }
+            } header: {
+                Label(segment.type.title, systemImage: segment.type.systemImage)
+            }
+
+            if segment.type == .text || segment.type == .date {
+                fontSection
+            }
+
+            Section {
+                if segment.type == .symbol {
+                    Toggle("Bold weight", isOn: $segment.bold)
+                }
+                Toggle("White on black", isOn: $segment.inverted)
+                HStack {
+                    Button { model.moveSelected(by: -1) } label: { Image(systemName: "arrow.left") }.help("Move left (⌘[)")
+                    Button { model.moveSelected(by: 1) } label: { Image(systemName: "arrow.right") }.help("Move right (⌘])")
+                    Spacer()
+                    Button("Duplicate") { model.duplicateSelected() }
+                    Button("Delete", role: .destructive) { model.removeSelected() }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    // MARK: Text
+
+    private var textContent: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextEditor(text: $segment.text)
+                .font(.body)
+                .frame(minHeight: 60, maxHeight: 120)
+                .scrollContentBackground(.hidden)
+                .padding(4)
+                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+            HStack {
+                Text("Press Return for a new line (up to 3 fit).").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button { NSApp.orderFrontCharacterPalette(nil) } label: { Image(systemName: "face.smiling") }
+                    .help("Emoji & Symbols")
+            }
+        }
+    }
+
+    private var fontSection: some View {
+        Section("Font") {
+            FontFamilyPicker(family: $segment.fontFamily)
+            Toggle("Auto size to tape", isOn: Binding(
+                get: { segment.fontSize <= 0 },
+                set: { segment.fontSize = $0 ? 0 : 20 }))
+            if segment.fontSize > 0 {
+                LabeledSlider(title: "Size", value: $segment.fontSize, range: 4...40, unit: "dots")
+            }
+            HStack(spacing: 4) {
+                StyleToggle(on: $segment.bold, symbol: "bold", help: "Bold")
+                StyleToggle(on: $segment.italic, symbol: "italic", help: "Italic")
+                StyleToggle(on: $segment.underline, symbol: "underline", help: "Underline")
+                StyleToggle(on: $segment.strikethrough, symbol: "strikethrough", help: "Strikethrough")
+                Spacer()
+                Picker("", selection: $segment.alignment) {
+                    Image(systemName: "text.alignleft").tag(HAlign.leading)
+                    Image(systemName: "text.aligncenter").tag(HAlign.center)
+                    Image(systemName: "text.alignright").tag(HAlign.trailing)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help("Line alignment")
+            }
+            LabeledSlider(title: "Letter spacing", value: $segment.letterSpacing, range: -2...10, step: 0.5)
+        }
+    }
+
+    // MARK: Date
+
+    private static let dateFormats: [(String, String)] = [
+        ("Dec 12, 2026", "MMM d, yyyy"), ("2026-12-12", "yyyy-MM-dd"), ("12/12/2026", "MM/dd/yyyy"),
+        ("12/12/26", "MM/dd/yy"), ("12.12.2026", "dd.MM.yyyy"), ("Saturday", "EEEE"),
+        ("Saturday, Dec 12", "EEEE, MMM d"), ("14:30", "HH:mm"), ("2:30 PM", "h:mm a"),
+        ("Dec 12, 2:30 PM", "MMM d, h:mm a"),
+    ]
+
+    private var dateContent: some View {
+        Group {
+            Picker("Format", selection: $segment.dateFormat) {
+                ForEach(Self.dateFormats, id: \.1) { f in
+                    Text(Self.preview(f.1)).tag(f.1)
+                }
+                if !Self.dateFormats.contains(where: { $0.1 == segment.dateFormat }) {
+                    Text("Custom").tag(segment.dateFormat)
+                }
+            }
+            TextField("Custom format", text: $segment.dateFormat)
+                .help("Unicode date pattern, e.g. “'Best before' MMM d”")
+            Stepper(value: $segment.dateOffsetDays, in: -3650...3650) {
+                LabeledContent("Offset") {
+                    Text(segment.dateOffsetDays == 0 ? "Today" : "\(segment.dateOffsetDays > 0 ? "+" : "")\(segment.dateOffsetDays) days")
+                        .monospacedDigit()
+                }
+            }
+            .help("e.g. +7 for a “use by” date a week from now")
+            Text("Printed: \(Self.preview(segment.dateFormat, offset: segment.dateOffsetDays))")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private static func preview(_ format: String, offset: Int = 0) -> String {
+        let f = DateFormatter()
+        f.dateFormat = format
+        return f.string(from: Date().addingTimeInterval(Double(offset) * 86_400))
+    }
+
+    // MARK: Symbol
+
+    private static let symbols = [
+        "star.fill", "heart.fill", "bolt.fill", "exclamationmark.triangle.fill", "checkmark.circle.fill", "xmark.octagon.fill",
+        "house.fill", "phone.fill", "envelope.fill", "wifi", "cable.connector", "powerplug.fill",
+        "lightbulb.fill", "flame.fill", "snowflake", "leaf.fill", "drop.fill", "sun.max.fill",
+        "moon.fill", "cloud.fill", "gift.fill", "birthday.cake.fill", "cart.fill", "tag.fill",
+        "folder.fill", "doc.fill", "book.fill", "paperclip", "scissors", "pencil",
+        "wrench.and.screwdriver.fill", "hammer.fill", "key.fill", "lock.fill", "trash.fill", "archivebox.fill",
+        "fork.knife", "cup.and.saucer.fill", "carrot.fill", "pills.fill", "cross.case.fill", "pawprint.fill",
+        "music.note", "gamecontroller.fill", "tv.fill", "desktopcomputer", "printer.fill", "camera.fill",
+        "car.fill", "bicycle", "airplane", "globe", "mappin", "flag.fill",
+        "arrow.up", "arrow.down", "arrow.left", "arrow.right", "arrow.up.arrow.down", "recycle",
+        "person.fill", "person.2.fill", "figure.child", "hand.thumbsup.fill", "face.smiling", "crown.fill",
+    ]
+
+    private var symbolContent: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 6), spacing: 4) {
+                ForEach(Self.symbols, id: \.self) { name in
+                    Button { segment.symbolName = name } label: {
+                        Image(systemName: name)
+                            .font(.title3)
+                            .frame(width: 32, height: 28)
+                            .background(segment.symbolName == name ? Color.accentColor.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 5))
+                    }
+                    .buttonStyle(.plain)
+                    .help(name)
+                }
+            }
+            TextField("SF Symbol name", text: $segment.symbolName)
+            Text("Any SF Symbols name works. Browse them in Apple’s SF Symbols app.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: QR / barcode
+
+    @State private var wifiSSID = ""
+    @State private var wifiPassword = ""
+
+    private var qrContent: some View {
+        Group {
+            TextField("Content", text: $segment.payload, axis: .vertical)
+                .lineLimit(1...4)
+            Text("12 mm tape fits only the smallest QR codes (about 17 characters at most). Short URLs work best.")
+                .font(.caption).foregroundStyle(.secondary)
+            DisclosureGroup("Wi-Fi network") {
+                TextField("Network name", text: $wifiSSID)
+                SecureField("Password", text: $wifiPassword)
+                Button("Use") {
+                    func esc(_ s: String) -> String { s.replacingOccurrences(of: #"([\\;,:"])"#, with: #"\\$1"#, options: .regularExpression) }
+                    segment.payload = "WIFI:T:WPA;S:\(esc(wifiSSID));P:\(esc(wifiPassword));;"
+                }
+                .disabled(wifiSSID.isEmpty)
+            }
+        }
+    }
+
+    private var barcodeContent: some View {
+        Group {
+            TextField("Content (Code 128)", text: $segment.payload)
+            Stepper(value: $segment.moduleWidth, in: 1...6) {
+                LabeledContent("Bar width") { Text("\(segment.moduleWidth) dots").monospacedDigit() }
+            }
+            Text("Wider bars scan more reliably but make the label longer.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: Image
+
+    @State private var importing = false
+
+    private var imageContent: some View {
+        Group {
+            HStack {
+                if let data = segment.imageData, let img = NSImage(data: data) {
+                    Image(nsImage: img).resizable().scaledToFit().frame(height: 48)
+                }
+                Spacer()
+                Button(segment.imageData == nil ? "Choose Image…" : "Replace…") { importing = true }
+                Button("Paste") {
+                    if let img = NSImage(pasteboard: .general), let tiff = img.tiffRepresentation,
+                       let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                        segment.imageData = png
+                    }
+                }
+            }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.image]) { result in
+                guard case .success(let url) = result else { return }
+                let ok = url.startAccessingSecurityScopedResource()
+                defer { if ok { url.stopAccessingSecurityScopedResource() } }
+                segment.imageData = try? Data(contentsOf: url)
+            }
+            Toggle("Dither (photos)", isOn: $segment.dither)
+            if !segment.dither {
+                LabeledSlider(title: "Threshold", value: $segment.threshold, range: 0.05...0.95, step: 0.05)
+            }
+            Text("Images are scaled to the tape height (about 30 dots), so simple, high-contrast logos work best.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct StyleToggle: View {
+    @Binding var on: Bool
+    let symbol: String
+    let help: String
+
+    var body: some View {
+        Toggle(isOn: $on) { Image(systemName: symbol).frame(width: 18) }
+            .toggleStyle(.button)
+            .help(help)
+    }
+}
+
+struct FontFamilyPicker: View {
+    @Binding var family: String
+    private static let families = NSFontManager.shared.availableFontFamilies.filter { !$0.hasPrefix(".") }
+    private static let favorites = ["Helvetica Neue", "SF Pro", "Avenir Next", "Futura", "Gill Sans", "Menlo",
+                                    "Chalkboard SE", "Marker Felt", "American Typewriter", "Georgia", "Impact", "Arial Rounded MT Bold"]
+
+    var body: some View {
+        Picker("Typeface", selection: $family) {
+            Section("Favorites") {
+                ForEach(Self.favorites.filter { Self.families.contains($0) }, id: \.self) { f in
+                    Text(f).font(.custom(f, size: 13)).tag(f)
+                }
+            }
+            Section("All Fonts") {
+                ForEach(Self.families, id: \.self) { f in Text(f).tag(f) }
+            }
+        }
+    }
+}
