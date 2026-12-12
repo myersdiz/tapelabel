@@ -117,7 +117,15 @@ final class LabelStore: ObservableObject {
     }
 
     func add(_ design: LabelDesign) { update { $0.add(design); return true } }
-    func delete(_ id: LabelDesign.ID) { update { $0.delete(id); return true } }
+    /// Deletes a label from My Labels and returns it and its position, for undo.
+    @discardableResult
+    func delete(_ id: LabelDesign.ID) -> (label: LabelDesign, index: Int)? {
+        var result: (label: LabelDesign, index: Int)?
+        update { result = $0.delete(id); return result != nil }
+        return result
+    }
+
+    func restore(_ label: LabelDesign, at index: Int) { update { $0.restore(label, at: index); return true } }
     func recordPrint(_ design: LabelDesign) { update { $0.recordPrint(design); return true } }
     func removeFromHistory(_ id: LabelDesign.ID) { update { $0.history.removeAll { $0.id == id }; return true } }
     func clearHistory() { update { $0.history.removeAll(); return true } }
@@ -127,7 +135,12 @@ final class LabelStore: ObservableObject {
 @MainActor
 final class AppModel: ObservableObject {
     /// The label being edited. Every change is passed to the store, which keeps it once it differs from `baseline`.
-    @Published var design: LabelDesign { didSet { store.keep(design, baseline: baseline) } }
+    @Published var design: LabelDesign {
+        didSet {
+            store.keep(design, baseline: baseline)
+            recordUndo(from: oldValue)
+        }
+    }
     @Published var selection: Segment.ID?
     @Published var copies = 1
     @Published var status: String?
@@ -143,6 +156,23 @@ final class AppModel: ObservableObject {
     /// How the current label looked when it was opened.
     private var baseline: LabelDesign
 
+    /// A step on the undo or redo stack.
+    enum UndoStep {
+        /// Put the open label back to this state.
+        case design(LabelDesign)
+        /// Put a deleted label back in My Labels (and reopen it if it was open).
+        case restoreLabel(LabelDesign, index: Int, wasOpen: Bool)
+        /// Delete a label from My Labels again (redo of a restore).
+        case deleteLabel(LabelDesign, index: Int, wasOpen: Bool)
+    }
+
+    /// Kept for the open label only: opening another label starts a fresh history.
+    @Published private(set) var undoHistory = UndoHistory<UndoStep>()
+    /// Set while a change shouldn't be recorded: opening a label, or applying undo or redo.
+    private var recordingPaused = false
+    /// The name for the next change, when a command (not an edit in the inspector) makes it.
+    private var commandName: String?
+
     init(store: LabelStore, printer: PrinterManager) {
         self.store = store
         self.printer = printer
@@ -155,9 +185,84 @@ final class AppModel: ObservableObject {
     func render() -> RenderResult { LabelRenderer.render(design, settings: Prefs.render) }
 
     private func show(_ d: LabelDesign) {
+        recordingPaused = true
         baseline = d
         design = d
+        recordingPaused = false
         selection = d.segments.first?.id
+        undoHistory.removeAll()
+    }
+
+    // MARK: Undo
+
+    private func recordUndo(from old: LabelDesign) {
+        guard !recordingPaused, !design.hasSameContent(as: old) else { return }
+        if let name = commandName {
+            undoHistory.record(.design(old), name: name)
+        } else {
+            let change = design.describeChange(from: old)
+            undoHistory.record(.design(old), name: change.name, coalesceKey: change.coalesceKey)
+        }
+    }
+
+    /// Makes a change with a name for the Edit menu, as its own undo step.
+    private func perform(_ name: String, _ change: () -> Void) {
+        commandName = name
+        change()
+        commandName = nil
+    }
+
+    var undoMenuTitle: String { undoHistory.undoName.map { "Undo \($0)" } ?? "Undo" }
+    var redoMenuTitle: String { undoHistory.redoName.map { "Redo \($0)" } ?? "Redo" }
+
+    func undo() {
+        guard let step = undoHistory.undo(inverse: inverse) else { return }
+        apply(step)
+    }
+
+    func redo() {
+        guard let step = undoHistory.redo(inverse: inverse) else { return }
+        apply(step)
+    }
+
+    /// The step that reverses applying `step`, worked out before it's applied.
+    private func inverse(_ step: UndoStep) -> UndoStep {
+        switch step {
+        case .design: .design(design)
+        case let .restoreLabel(l, i, open): .deleteLabel(l, index: i, wasOpen: open)
+        case let .deleteLabel(l, i, open): .restoreLabel(l, index: i, wasOpen: open)
+        }
+    }
+
+    private func apply(_ step: UndoStep) {
+        recordingPaused = true
+        defer { recordingPaused = false }
+        switch step {
+        case .design(let d):
+            let before = Set(design.segments.map(\.id))
+            design = d
+            // Select what came back (such as an undeleted element), or keep a selection that still exists.
+            if let restored = d.segments.first(where: { !before.contains($0.id) }) {
+                selection = restored.id
+            } else if !d.segments.contains(where: { $0.id == selection }) {
+                selection = d.segments.first?.id
+            }
+        case let .restoreLabel(label, index, wasOpen):
+            store.restore(label, at: index)
+            if wasOpen {
+                baseline = label
+                design = label
+                selection = label.segments.first?.id
+            }
+        case let .deleteLabel(label, _, wasOpen):
+            store.delete(label.id)
+            if wasOpen {
+                let blank = LabelDesign()
+                baseline = blank
+                design = blank
+                selection = blank.segments.first?.id
+            }
+        }
     }
 
     func newLabel() { show(LabelDesign()) }
@@ -179,21 +284,24 @@ final class AppModel: ObservableObject {
     /// Deletes a label from My Labels. If it's the one open, a new label replaces it,
     /// so further edits don't bring the deleted label back.
     func deleteLabel(_ id: LabelDesign.ID) {
-        store.delete(id)
-        if design.id == id { newLabel() }
+        guard let (label, index) = store.delete(id) else { return }
+        let wasOpen = design.id == id
+        if wasOpen { newLabel() }
+        // Recorded after newLabel(), which starts a fresh history, so the deletion stays undoable.
+        undoHistory.record(.restoreLabel(label, index: index, wasOpen: wasOpen), name: "Delete Label")
     }
 
     func add(_ type: SegmentType) {
         var seg = Segment(type: type)
         if type == .text { seg.text = "Text" }
         let insertAt = design.segments.firstIndex { $0.id == selection }.map { $0 + 1 } ?? design.segments.endIndex
-        design.segments.insert(seg, at: insertAt)
+        perform("Add \(type.title)") { design.segments.insert(seg, at: insertAt) }
         selection = seg.id
     }
 
     func removeSelected() {
         guard let i = design.segments.firstIndex(where: { $0.id == selection }) else { return }
-        design.segments.remove(at: i)
+        perform("Delete Element") { _ = design.segments.remove(at: i) }
         selection = design.segments.indices.contains(i) ? design.segments[i].id : design.segments.last?.id
     }
 
@@ -201,7 +309,7 @@ final class AppModel: ObservableObject {
         guard let i = design.segments.firstIndex(where: { $0.id == selection }) else { return }
         var s = design.segments[i]
         s.id = UUID()
-        design.segments.insert(s, at: i + 1)
+        perform("Duplicate Element") { design.segments.insert(s, at: i + 1) }
         selection = s.id
     }
 
@@ -209,7 +317,7 @@ final class AppModel: ObservableObject {
         guard let i = design.segments.firstIndex(where: { $0.id == selection }) else { return }
         let j = i + delta
         guard design.segments.indices.contains(j) else { return }
-        design.segments.swapAt(i, j)
+        perform("Move Element") { design.segments.swapAt(i, j) }
     }
 
     /// Set synchronously so a double-click (or ⌘P + click) can't queue a second job before printing state updates.
