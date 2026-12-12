@@ -25,8 +25,8 @@ struct TapeLabelApp: App {
                 Button("New Label") { model.newLabel() }.keyboardShortcut("n")
             }
             CommandGroup(replacing: .saveItem) {
-                Button("Save Label") { model.save() }.keyboardShortcut("s")
-                Button("Save as Copy") { model.design = model.design.duplicated(name: model.design.name + " copy"); model.save() }
+                // Labels are kept automatically, so there's no Save. ⇧⌘S is the macOS shortcut for Duplicate.
+                Button("Duplicate Label") { model.duplicateLabel() }
                     .keyboardShortcut("s", modifiers: [.command, .shift])
             }
             CommandGroup(replacing: .printItem) {
