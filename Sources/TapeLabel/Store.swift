@@ -17,6 +17,10 @@ enum Prefs {
     static let verbose = "verboseLog"
     static let chunkMode = "chunkMode"          // fitPacket | legacy500
 
+    /// Settings that come from reverse-engineering the printer. Restore Defaults on the Printer calibration tab resets these.
+    static let calibrationKeys = [printableRows, columnsPerMM, stretch, flipVertical, rowOffset,
+                                  skipChunk27, writeMode, chunkMode, resultTimeoutKey, verbose]
+
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
             printableRows: 30, columnsPerMM: 7.87, stretch: 2.0,
