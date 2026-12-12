@@ -103,3 +103,7 @@ The protocol comes from community reverse-engineering:
 - [thermal-label LetraTag protocol notes](https://thermal-label.github.io/letratag/protocol/letratag-bt)
 
 This app is an independent Swift implementation and contains no code from those projects.
+
+## License
+
+[MIT](LICENSE)
