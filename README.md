@@ -25,7 +25,7 @@ Any element can be printed white-on-black.
 **Also:**
 - a live, true-to-scale preview on your tape color, with warnings for overflow and QR codes that are too dense
 - multiple copies
-- saved labels (⌘S), print history, templates and search
+- labels kept automatically in My Labels, Recently Printed, templates and search
 - reconnects to the last printer automatically
 - a connection log
 
@@ -52,7 +52,7 @@ On first launch, macOS asks for Bluetooth permission. Turn the printer on with t
 | Shortcut | Action |
 |---|---|
 | ⌘N | New label |
-| ⌘S / ⇧⌘S | Save / save as copy |
+| ⇧⌘S | Duplicate label |
 | ⌘P | Print |
 | ⌘D | Duplicate element |
 | ⌘⌫ | Delete element |
@@ -77,7 +77,7 @@ DYMO doesn't document the printer's Bluetooth protocol. The sources this app is 
 - **Printer not found:** close the lid, make sure all four batteries are charged, and click **Scan** in the printer popover.
 - **"Printed" but nothing came out:** the printer can report success with the lid open or no cassette loaded.
 - **Logs:** the connection log is in the printer popover and is saved to `~/Library/Logs/TapeLabel.log`. Turn on **Verbose log** in Settings to record every packet.
-- **Saved labels** are stored in `~/Library/Application Support/TapeLabel/library.json`.
+- **My Labels** and **Recently Printed** are stored in `~/Library/Application Support/TapeLabel/library.json`.
 
 ## How it works
 

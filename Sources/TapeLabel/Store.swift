@@ -1,3 +1,4 @@
+import AppKit
 import CoreBluetooth
 import Foundation
 import LetraTagKit
@@ -53,65 +54,80 @@ enum Prefs {
     }
 }
 
-/// Saved labels and print history, as JSON in Application Support.
+/// My Labels and Recently Printed, kept as JSON in Application Support.
+/// Changes are written at most about once a second, and before the app quits.
 @MainActor
 final class LabelStore: ObservableObject {
-    @Published var saved: [LabelDesign] = [] { didSet { persist() } }
-    @Published var history: [LabelDesign] = [] { didSet { persist() } }
+    @Published private(set) var library = LabelLibrary() { didSet { scheduleWrite() } }
 
-    private struct Library: Codable {
-        var saved: [LabelDesign]
-        var history: [LabelDesign]
-    }
+    var saved: [LabelDesign] { library.saved }
+    var history: [LabelDesign] { library.history }
 
-    private let url: URL = {
+    private let url: URL
+    private var loading = false
+    private var writeTask: Task<Void, Never>?
+    private var dirty = false
+    private var terminateObserver: NSObjectProtocol?
+
+    init() {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("TapeLabel", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("library.json")
-    }()
-
-    private var loading = false
-
-    init() {
+        url = dir.appendingPathComponent("library.json")
         loading = true
-        if let data = try? Data(contentsOf: url), let lib = try? JSONDecoder().decode(Library.self, from: data) {
-            saved = lib.saved
-            history = lib.history
+        if let data = try? Data(contentsOf: url), let lib = try? JSONDecoder().decode(LabelLibrary.self, from: data) {
+            library = lib
         }
         loading = false
+        terminateObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.flush() }
+        }
     }
 
-    private func persist() {
+    private func scheduleWrite() {
         guard !loading else { return }
-        let lib = Library(saved: saved, history: history)
-        if let data = try? JSONEncoder().encode(lib) { try? data.write(to: url, options: .atomic) }
+        dirty = true
+        writeTask?.cancel()
+        writeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            self?.flush()
+        }
     }
 
-    func save(_ design: LabelDesign) {
-        var d = design
-        d.modified = Date()
-        if let i = saved.firstIndex(where: { $0.id == d.id }) { saved[i] = d } else { saved.insert(d, at: 0) }
+    /// Writes any pending changes now.
+    func flush() {
+        writeTask?.cancel()
+        writeTask = nil
+        guard dirty else { return }
+        dirty = false
+        if let data = try? JSONEncoder().encode(library) { try? data.write(to: url, options: .atomic) }
     }
 
-    func delete(_ id: UUID) {
-        saved.removeAll { $0.id == id }
-        history.removeAll { $0.id == id }
+    /// Applies a change only if it changes something, so unchanged edits don't redraw or write.
+    private func update(_ change: (inout LabelLibrary) -> Bool) {
+        var lib = library
+        if change(&lib) { library = lib }
     }
 
-    func recordPrint(_ design: LabelDesign) {
-        var d = design.duplicated()
-        d.name = design.name
-        history.removeAll { $0.segments.map(\.summary) == d.segments.map(\.summary) && $0.frame == d.frame }
-        history.insert(d, at: 0)
-        if history.count > 30 { history.removeLast(history.count - 30) }
+    func keep(_ design: LabelDesign, baseline: LabelDesign) {
+        update { $0.keep(design, baseline: baseline) }
     }
+
+    func add(_ design: LabelDesign) { update { $0.add(design); return true } }
+    func delete(_ id: LabelDesign.ID) { update { $0.delete(id); return true } }
+    func recordPrint(_ design: LabelDesign) { update { $0.recordPrint(design); return true } }
+    func removeFromHistory(_ id: LabelDesign.ID) { update { $0.history.removeAll { $0.id == id }; return true } }
+    func clearHistory() { update { $0.history.removeAll(); return true } }
 }
 
 /// Editor state and actions shared by views and menu commands.
 @MainActor
 final class AppModel: ObservableObject {
-    @Published var design = LabelDesign()
+    /// The label being edited. Every change is passed to the store, which keeps it once it differs from `baseline`.
+    @Published var design: LabelDesign { didSet { store.keep(design, baseline: baseline) } }
     @Published var selection: Segment.ID?
     @Published var copies = 1
     @Published var status: String?
@@ -120,30 +136,47 @@ final class AppModel: ObservableObject {
 
     let store: LabelStore
     let printer: PrinterManager
+    /// How the current label looked when it was opened.
+    private var baseline: LabelDesign
 
     init(store: LabelStore, printer: PrinterManager) {
         self.store = store
         self.printer = printer
-        selection = design.segments.first?.id
+        let first = LabelDesign()
+        _design = Published(initialValue: first)
+        baseline = first
+        selection = first.segments.first?.id
     }
-
-    var isSaved: Bool { store.saved.contains { $0.id == design.id } }
 
     func render() -> RenderResult { LabelRenderer.render(design, settings: Prefs.render) }
 
-    func newLabel() {
-        design = LabelDesign()
-        selection = design.segments.first?.id
+    private func show(_ d: LabelDesign) {
+        baseline = d
+        design = d
+        selection = d.segments.first?.id
     }
 
-    func open(_ d: LabelDesign, asCopy: Bool = false) {
-        design = asCopy ? d.duplicated() : d
-        selection = design.segments.first?.id
+    func newLabel() { show(LabelDesign()) }
+
+    /// Opens a label from My Labels, or a copy of anything else (such as a Template).
+    func open(_ d: LabelDesign, asCopy: Bool = false) { show(asCopy ? d.duplicated() : d) }
+
+    /// Opens the original of a Recently Printed label if it's still in My Labels, and otherwise a copy.
+    func openFromHistory(_ entry: LabelDesign) { show(store.library.labelToOpen(fromHistory: entry).label) }
+
+    /// Keeps a copy of the current label in My Labels and switches to it.
+    func duplicateLabel() {
+        let copy = design.duplicated(name: design.name + " copy")
+        store.add(copy)
+        show(copy)
+        status = "Duplicated as “\(copy.name)”"
     }
 
-    func save() {
-        store.save(design)
-        status = "Saved “\(design.name)”"
+    /// Deletes a label from My Labels. If it's the one open, a new label replaces it,
+    /// so further edits don't bring the deleted label back.
+    func deleteLabel(_ id: LabelDesign.ID) {
+        store.delete(id)
+        if design.id == id { newLabel() }
     }
 
     func add(_ type: SegmentType) {

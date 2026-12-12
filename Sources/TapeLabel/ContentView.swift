@@ -52,8 +52,6 @@ struct ContentView: View {
                     .help("Printer connection")
             }
             ToolbarItemGroup(placement: .primaryAction) {
-                Button { model.save() } label: { Label("Save", systemImage: model.isSaved ? "bookmark.fill" : "bookmark") }
-                    .help("Save to My Labels (⌘S)")
                 Stepper(value: $model.copies, in: 1...50) {
                     Text("\(model.copies) \(model.copies == 1 ? "copy" : "copies")").monospacedDigit()
                 }

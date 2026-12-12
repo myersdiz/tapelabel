@@ -17,13 +17,13 @@ struct LibrarySidebar: View {
         List {
             Section("My Labels") {
                 if store.saved.isEmpty {
-                    Text("Press ⌘S to save a label here.").foregroundStyle(.secondary).font(.callout)
+                    Text("Labels you make or change are kept here.").foregroundStyle(.secondary).font(.callout)
                 }
                 ForEach(store.saved.filter(matches)) { d in
                     row(d, icon: "bookmark")
                         .contextMenu {
                             Button("Open a Copy") { model.open(d, asCopy: true) }
-                            Button("Delete", role: .destructive) { store.delete(d.id) }
+                            Button("Delete", role: .destructive) { model.deleteLabel(d.id) }
                         }
                 }
             }
@@ -31,8 +31,8 @@ struct LibrarySidebar: View {
                 ForEach(store.history.filter(matches)) { d in
                     row(d, icon: "clock")
                         .contextMenu {
-                            Button("Remove from History") { store.history.removeAll { $0.id == d.id } }
-                            Button("Clear History", role: .destructive) { store.history.removeAll() }
+                            Button("Remove from Recently Printed") { store.removeFromHistory(d.id) }
+                            Button("Clear Recently Printed", role: .destructive) { store.clearHistory() }
                         }
                 }
             }
@@ -56,7 +56,7 @@ struct LibrarySidebar: View {
     }
 
     private func row(_ d: LabelDesign, icon: String) -> some View {
-        Button { model.open(d, asCopy: icon == "clock") } label: {
+        Button { icon == "clock" ? model.openFromHistory(d) : model.open(d) } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Label(d.name, systemImage: icon)
                     .fontWeight(model.design.id == d.id ? .semibold : .regular)
