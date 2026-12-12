@@ -276,10 +276,6 @@ extension PrinterManager: CBCentralManagerDelegate {
             } else {
                 discovered.append(entry)
                 appendLog("Found \(entry.name) (RSSI \(entry.rssi))\(mfr.map { ", mfr data \($0.hexString)" } ?? "")")
-                // Connect to the first one automatically if nothing is connected.
-                if self.peripheral == nil, state != .connecting {
-                    connect(peripheral.identifier)
-                }
             }
         }
     }
