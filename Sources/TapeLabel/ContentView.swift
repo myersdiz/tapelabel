@@ -205,28 +205,43 @@ struct SegmentStrip: View {
     /// Where each item sits in the strip, to find which one the pointer is over.
     @State private var frames: [Segment.ID: CGRect] = [:]
 
+    /// Tells people the strip is where Elements are edited and reordered.
+    private var hint: String {
+        model.design.segments.count > 1 ? "Drag to reorder, click to edit" : "Click to edit"
+    }
+
     var body: some View {
-        HStack(spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(model.design.segments) { seg in
-                        chip(seg)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text("Elements").font(.caption.weight(.semibold))
+                if !model.design.segments.isEmpty {
+                    Text("·  \(hint)")
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(model.design.segments) { seg in
+                            chip(seg)
+                        }
                     }
+                    .padding(.vertical, 2)
+                    .coordinateSpace(name: "strip")
+                    .onPreferenceChange(ChipFrames.self) { frames = $0 }
                 }
-                .padding(.vertical, 2)
-                .coordinateSpace(name: "strip")
-                .onPreferenceChange(ChipFrames.self) { frames = $0 }
-            }
-            Menu {
-                ForEach(SegmentType.allCases) { t in
-                    Button { model.add(t) } label: { Label(t.title, systemImage: t.systemImage) }
+                Menu {
+                    ForEach(SegmentType.allCases) { t in
+                        Button { model.add(t) } label: { Label(t.title, systemImage: t.systemImage) }
+                    }
+                } label: {
+                    Label("Add", systemImage: "plus")
                 }
-            } label: {
-                Label("Add", systemImage: "plus")
+                .fixedSize()
             }
-            .fixedSize()
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
+        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
     }
 
     private func chip(_ seg: Segment) -> some View {
@@ -244,6 +259,7 @@ struct SegmentStrip: View {
                 Color.clear.preference(key: ChipFrames.self, value: [seg.id: g.frame(in: .named("strip"))])
             })
             .contentShape(RoundedRectangle(cornerRadius: 7))
+            .help(hint)
             // Follows the pointer while dragged; the strip itself only changes on release.
             .offset(x: isDragged ? dragOffset : 0)
             .shadow(color: .black.opacity(isDragged ? 0.2 : 0), radius: 4, y: 1)
