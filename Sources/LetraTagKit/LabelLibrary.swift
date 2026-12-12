@@ -45,6 +45,15 @@ public struct LabelLibrary: Codable, Equatable, Sendable {
         return true
     }
 
+    /// Renames a label in My Labels. Returns false if it isn't there.
+    @discardableResult
+    public mutating func rename(_ id: LabelDesign.ID, to newName: String, now: Date = Date()) -> Bool {
+        guard let i = saved.firstIndex(where: { $0.id == id }) else { return false }
+        saved[i].rename(newName)
+        saved[i].modified = now
+        return true
+    }
+
     /// Adds a label to My Labels straight away, whether or not it has changed.
     public mutating func add(_ design: LabelDesign, now: Date = Date()) {
         var d = design

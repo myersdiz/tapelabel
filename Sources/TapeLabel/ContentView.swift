@@ -54,9 +54,7 @@ struct ContentView: View {
                     .inspectorColumnWidth(min: 260, ideal: 300, max: 400)
             }
         }
-        .navigationTitle(Binding(
-            get: { WindowTitle.text(name: model.design.name, isNew: !store.library.contains(model.design.id)) },
-            set: { model.design.name = WindowTitle.name(from: $0) }))
+        .navigationTitle(WindowTitle.text(name: model.design.displayName, isNew: !store.library.contains(model.design.id)))
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Button { model.showPrinterList.toggle() } label: { PrinterStatusLabel() }
@@ -325,7 +323,11 @@ struct LabelSettingsForm: View {
     var body: some View {
         Form {
             Section("Label") {
-                TextField("Name", text: $model.design.name)
+                // Empty while the name follows the text, which shows as the placeholder.
+                TextField("Name", text: Binding(
+                    get: { model.design.followsText ? "" : model.design.name },
+                    set: { model.design.rename($0) }),
+                    prompt: Text(model.design.displayName))
                 Picker("Length", selection: $model.design.lengthMode) {
                     Text("Fit to content").tag(LengthMode.auto)
                     Text("Fixed").tag(LengthMode.fixed)

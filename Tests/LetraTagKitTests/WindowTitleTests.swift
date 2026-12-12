@@ -7,12 +7,6 @@ final class WindowTitleTests: XCTestCase {
         XCTAssertEqual(WindowTitle.text(name: "Shipping", isNew: false), "Shipping")
     }
 
-    func testRenamingFromTheTitleDropsTheMarker() {
-        XCTAssertEqual(WindowTitle.name(from: "Shipping (new)"), "Shipping")
-        XCTAssertEqual(WindowTitle.name(from: "Pantry"), "Pantry")
-        XCTAssertEqual(WindowTitle.name(from: "Pantry (new)  "), "Pantry")
-    }
-
     func testTemplateIsNewUntilItChanges() {
         var lib = LabelLibrary()
         let opened = LabelDesign.templates[0].duplicated()

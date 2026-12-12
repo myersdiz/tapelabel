@@ -120,6 +120,7 @@ final class LabelStore: ObservableObject {
         update { $0.keep(design, baseline: baseline) }
     }
 
+    func rename(_ id: LabelDesign.ID, to name: String) { update { $0.rename(id, to: name) } }
     func add(_ design: LabelDesign) { update { $0.add(design); return true } }
     /// Deletes a label from My Labels and returns it and its position, for undo.
     @discardableResult
@@ -281,10 +282,10 @@ final class AppModel: ObservableObject {
 
     /// Keeps a copy of the current label in My Labels and switches to it.
     func duplicateLabel() {
-        let copy = design.duplicated(name: design.name + " copy")
+        let copy = design.duplicated(name: design.displayName + " copy")
         store.add(copy)
         show(copy)
-        status = "Duplicated as “\(copy.name)”"
+        status = "Duplicated as “\(copy.displayName)”"
     }
 
     /// Deletes a label from My Labels. If it's the one open, a new label replaces it,
@@ -295,6 +296,12 @@ final class AppModel: ObservableObject {
         if wasOpen { newLabel() }
         // Recorded after newLabel(), which starts a fresh history, so the deletion stays undoable.
         undoHistory.record(.restoreLabel(label, index: index, wasOpen: wasOpen), name: "Delete Label")
+    }
+
+    /// Renames a label in My Labels. The open label is renamed through the editor, so later edits keep the name
+    /// and the rename can be undone.
+    func renameLabel(_ id: LabelDesign.ID, to name: String) {
+        if design.id == id { design.rename(name) } else { store.rename(id, to: name) }
     }
 
     func add(_ type: SegmentType) {

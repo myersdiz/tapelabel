@@ -7,9 +7,13 @@ struct LibrarySidebar: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var store: LabelStore
     @State private var search = ""
+    /// The label in My Labels being renamed in place, and the name typed so far.
+    @State private var renaming: LabelDesign.ID?
+    @State private var draftName = ""
+    @FocusState private var nameFieldFocused: Bool
 
     private func matches(_ d: LabelDesign) -> Bool {
-        search.isEmpty || d.name.localizedCaseInsensitiveContains(search)
+        search.isEmpty || d.displayName.localizedCaseInsensitiveContains(search)
             || d.segments.contains { $0.summary.localizedCaseInsensitiveContains(search) }
     }
 
@@ -22,6 +26,7 @@ struct LibrarySidebar: View {
                 ForEach(store.saved.filter(matches)) { d in
                     row(d, icon: "bookmark")
                         .contextMenu {
+                            Button("Rename") { startRenaming(d) }
                             Button("Open a Copy") { model.open(d, asCopy: true) }
                             Button("Delete", role: .destructive) { model.deleteLabel(d.id) }
                         }
@@ -62,10 +67,42 @@ struct LibrarySidebar: View {
         }
     }
 
+    private func startRenaming(_ d: LabelDesign) {
+        draftName = d.followsText ? "" : d.name
+        renaming = d.id
+        // The field appears on the next update; focus it once it's there.
+        DispatchQueue.main.async { nameFieldFocused = true }
+    }
+
+    private func finishRenaming() {
+        guard let id = renaming else { return }
+        renaming = nil
+        model.renameLabel(id, to: draftName.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    @ViewBuilder
     private func row(_ d: LabelDesign, icon: String) -> some View {
+        // Only My Labels rows are renamed in place. A Recently Printed entry shares its label's id,
+        // so matching on the id alone would turn that row into a second name field.
+        if icon == "bookmark" && renaming == d.id {
+            Label {
+                TextField("Name", text: $draftName, prompt: Text(d.displayName))
+                    .focused($nameFieldFocused)
+                    .onSubmit(finishRenaming)
+                    .onExitCommand { renaming = nil }
+                    .onChange(of: nameFieldFocused) { _, focused in if !focused { finishRenaming() } }
+            } icon: {
+                Image(systemName: icon)
+            }
+        } else {
+            rowButton(d, icon: icon)
+        }
+    }
+
+    private func rowButton(_ d: LabelDesign, icon: String) -> some View {
         Button { icon == "clock" ? model.openFromHistory(d) : model.open(d) } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Label(d.name, systemImage: icon)
+                Label(d.displayName, systemImage: icon)
                     .fontWeight(model.design.id == d.id ? .semibold : .regular)
                 Text(d.segments.map(\.summary).joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
