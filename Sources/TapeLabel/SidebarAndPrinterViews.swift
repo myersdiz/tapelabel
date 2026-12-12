@@ -82,7 +82,9 @@ struct LibrarySidebar: View {
 
     @ViewBuilder
     private func row(_ d: LabelDesign, icon: String) -> some View {
-        if renaming == d.id {
+        // Only My Labels rows are renamed in place. A Recently Printed entry shares its label's id,
+        // so matching on the id alone would turn that row into a second name field.
+        if icon == "bookmark" && renaming == d.id {
             Label {
                 TextField("Name", text: $draftName, prompt: Text(d.displayName))
                     .focused($nameFieldFocused)
