@@ -151,6 +151,10 @@ struct PrinterPopover: View {
         }
         .padding()
         .frame(width: 360)
+        .onAppear {
+            // Opened to connect: look for printers straight away instead of waiting for Scan.
+            if !printer.isConnected, printer.state != .connecting, printer.discovered.isEmpty { printer.startScan() }
+        }
     }
 }
 

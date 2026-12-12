@@ -57,6 +57,12 @@ final class PrinterManager: NSObject, ObservableObject {
     private var pendingNotifications: [Data] = []
 
     private let lastPrinterKey = "lastPrinterIdentifier"
+    /// Set the first time any printer connects and never cleared, unlike `lastPrinterKey`, which Disconnect clears.
+    private let everConnectedKey = "hasEverConnectedPrinter"
+
+    /// A remembered last printer also counts, for people who connected before this setting existed.
+    @Published private(set) var hasEverConnected = UserDefaults.standard.bool(forKey: "hasEverConnectedPrinter")
+        || UserDefaults.standard.string(forKey: "lastPrinterIdentifier") != nil
 
     override init() {
         super.init()
@@ -65,6 +71,13 @@ final class PrinterManager: NSObject, ObservableObject {
 
     var isConnected: Bool {
         switch state { case .connected, .printing: true; default: false }
+    }
+
+    /// The printer to offer in the "Connect to…?" bar: only for someone who has never connected one,
+    /// and only when exactly one is nearby, so the app never guesses between printers.
+    var suggestedFirstPrinter: Discovered? {
+        guard !hasEverConnected, !isConnected, state != .connecting, discovered.count == 1 else { return nil }
+        return discovered.first
     }
 
     var isPrinting: Bool {
@@ -343,6 +356,8 @@ extension PrinterManager: CBPeripheralDelegate {
             if let error { appendLog("Couldn't enable notifications: \(error.localizedDescription)") }
             connectedName = peripheral.name ?? "LetraTag"
             UserDefaults.standard.set(peripheral.identifier.uuidString, forKey: lastPrinterKey)
+            UserDefaults.standard.set(true, forKey: everConnectedKey)
+            hasEverConnected = true
             state = .connected
             appendLog("Ready: \(connectedName!) (max write \(peripheral.maximumWriteValueLength(for: .withResponse))/\(peripheral.maximumWriteValueLength(for: .withoutResponse)) bytes)")
         }
