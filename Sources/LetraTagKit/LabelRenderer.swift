@@ -242,10 +242,12 @@ public enum LabelRenderer {
 
         case .symbol:
             // Rasterize large, then let CoreGraphics scale down (NSImage symbol drawing is unreliable in offscreen contexts).
+            // Monochrome keeps cut-outs (the check in "checkmark.circle.fill") transparent, so they print as blank tape.
+            // A palette colour would paint every layer, cut-outs included, black.
             let config = NSImage.SymbolConfiguration(pointSize: 128, weight: seg.bold ? .bold : .regular)
-                .applying(NSImage.SymbolConfiguration(paletteColors: [.black]))
+                .applying(.preferringMonochrome())
             guard let img = NSImage(systemSymbolName: seg.symbolName, accessibilityDescription: nil)?.withSymbolConfiguration(config),
-                  let cg = rasterize(img) else {
+                  let cg = rasterize(img, inBlack: true) else {
                 warnings.append("Unknown symbol “\(seg.symbolName)”.")
                 return nil
             }
@@ -372,7 +374,8 @@ public enum LabelRenderer {
         return false
     }
 
-    private static func rasterize(_ img: NSImage) -> CGImage? {
+    /// Draws an image into a bitmap. With `inBlack`, everything drawn becomes black, keeping its transparency.
+    private static func rasterize(_ img: NSImage, inBlack: Bool = false) -> CGImage? {
         let size = img.size
         let w = Int(size.width.rounded(.up)), h = Int(size.height.rounded(.up))
         guard w > 0, h > 0, let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
@@ -382,6 +385,11 @@ public enum LabelRenderer {
         NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
         img.draw(in: CGRect(x: 0, y: 0, width: size.width, height: size.height))
         NSGraphicsContext.restoreGraphicsState()
+        if inBlack {
+            ctx.setBlendMode(.sourceIn)
+            ctx.setFillColor(gray: 0, alpha: 1)
+            ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        }
         return ctx.makeImage()
     }
 
