@@ -5,7 +5,6 @@ struct ContentView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var printer: PrinterManager
     @EnvironmentObject var store: LabelStore
-    @State private var showPrinter = false
     // Observed so the preview re-renders when calibration changes in Settings.
     @AppStorage(Prefs.printableRows) private var printableRows = 30
     @AppStorage(Prefs.columnsPerMM) private var columnsPerMM = 7.87
@@ -18,6 +17,14 @@ struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230)
         } detail: {
             VStack(spacing: 0) {
+                if let suggestion = printer.suggestedFirstPrinter, !model.connectSuggestionDismissed {
+                    ConnectSuggestionBar(name: suggestion.name) {
+                        printer.connect(suggestion.id)
+                    } dismiss: {
+                        model.connectSuggestionDismissed = true
+                    }
+                    Divider()
+                }
                 LabelPreview(result: result, tape: model.design.tape)
                     .padding(.horizontal, 24)
                     .padding(.vertical, 20)
@@ -47,8 +54,8 @@ struct ContentView: View {
         .navigationTitle($model.design.name)
         .toolbar {
             ToolbarItem(placement: .navigation) {
-                Button { showPrinter.toggle() } label: { PrinterStatusLabel() }
-                    .popover(isPresented: $showPrinter, arrowEdge: .bottom) { PrinterPopover() }
+                Button { model.showPrinterList.toggle() } label: { PrinterStatusLabel() }
+                    .popover(isPresented: $model.showPrinterList, arrowEdge: .bottom) { PrinterPopover() }
                     .help("Printer connection")
             }
             ToolbarItemGroup(placement: .primaryAction) {
@@ -56,16 +63,18 @@ struct ContentView: View {
                     Text("\(model.copies) \(model.copies == 1 ? "copy" : "copies")").monospacedDigit()
                 }
                 .help("Number of copies")
-                Button { model.print() } label: {
+                Button { model.printOrConnect() } label: {
                     if printer.isPrinting {
                         ProgressView(value: printer.progress).frame(width: 60)
-                    } else {
+                    } else if printer.isConnected {
                         Label("Print", systemImage: "printer.fill")
+                    } else {
+                        Label("Connect Printer…", systemImage: "printer")
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(!printer.isConnected || printer.isPrinting)
-                .help(printer.isConnected ? "Print label (⌘P)" : "Connect a printer first")
+                .disabled(printer.isPrinting)
+                .help(printer.isConnected ? "Print label (⌘P)" : "Choose a printer to connect to (⌘P)")
                 Button { model.showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }
             }
         }
@@ -88,6 +97,27 @@ struct ContentView: View {
             }
         }
         .animation(.default, value: model.status)
+    }
+}
+
+// MARK: - First-connection suggestion
+
+/// Offers the one printer nearby to someone who has never connected one. Never connects without the click.
+struct ConnectSuggestionBar: View {
+    let name: String
+    let connect: () -> Void
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "printer").foregroundStyle(.secondary)
+            Text("Connect to \(name)?")
+            Spacer()
+            Button("Not Now", action: dismiss)
+            Button("Connect", action: connect).buttonStyle(.borderedProminent)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .background(.background)
     }
 }
 

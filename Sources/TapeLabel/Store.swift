@@ -133,6 +133,10 @@ final class AppModel: ObservableObject {
     @Published var status: String?
     @Published var errorMessage: String?
     @Published var showInspector = true
+    /// Whether the printer list (the popover on the toolbar's printer status) is open.
+    @Published var showPrinterList = false
+    /// "Not Now" on the "Connect to…?" bar hides it until the app is next launched.
+    @Published var connectSuggestionDismissed = false
 
     let store: LabelStore
     let printer: PrinterManager
@@ -210,6 +214,11 @@ final class AppModel: ObservableObject {
 
     /// Set synchronously so a double-click (or ⌘P + click) can't queue a second job before printing state updates.
     private var submitting = false
+
+    /// Prints, or opens the printer list when no printer is connected.
+    func printOrConnect() {
+        if printer.isConnected { print() } else { showPrinterList = true }
+    }
 
     func print() {
         guard !submitting, !printer.isPrinting else { return }

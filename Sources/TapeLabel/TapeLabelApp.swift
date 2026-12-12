@@ -30,9 +30,10 @@ struct TapeLabelApp: App {
                     .keyboardShortcut("s", modifiers: [.command, .shift])
             }
             CommandGroup(replacing: .printItem) {
-                Button("Print Label") { model.print() }
+                // Without a printer, ⌘P opens the printer list instead of doing nothing.
+                Button("Print Label") { model.printOrConnect() }
                     .keyboardShortcut("p")
-                    .disabled(!model.printer.isConnected || model.printer.isPrinting)
+                    .disabled(model.printer.isPrinting)
             }
             CommandMenu("Label") {
                 ForEach(SegmentType.allCases) { t in
