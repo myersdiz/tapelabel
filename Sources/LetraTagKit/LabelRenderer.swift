@@ -231,7 +231,9 @@ public enum LabelRenderer {
             let lines = string.components(separatedBy: "\n")
             let attr = attributed(string, seg: seg, lineCount: lines.count, height: h)
             let size = attr.boundingRect(with: CGSize(width: 100_000, height: 100_000), options: [.usesLineFragmentOrigin]).size
-            if size.height > h + 0.5 { warnings.append("Text “\(lines[0])” is taller than the tape and will be clipped.") }
+            if size.height > h + 0.5 && inkOutsideBand(attr, size: size, height: h) {
+                warnings.append("Text “\(lines[0])” is taller than the tape and will be clipped.")
+            }
             if lines.count > 3 { warnings.append("More than 3 lines of text will be very small.") }
             return Placed(segment: seg, width: ceil(size.width)) { _, r in
                 let y = r.midY - size.height / 2
@@ -343,6 +345,31 @@ public enum LabelRenderer {
         if seg.underline { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
         if seg.strikethrough { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
         return NSAttributedString(string: s, attributes: attrs)
+    }
+
+    /// Whether any letter drawn from `attr`, centred on a band `height` tall as on the tape, has ink outside it.
+    /// The line height includes room for accents and descenders that many words don't use, so it overstates clipping.
+    private static func inkOutsideBand(_ attr: NSAttributedString, size: CGSize, height: Double) -> Bool {
+        let pad = ceil(size.height)
+        let w = Int(ceil(size.width)) + 2, rows = Int(ceil(height + 2 * pad))
+        guard w > 0, rows > 0, let ctx = CGContext(data: nil, width: w, height: rows, bitsPerComponent: 8, bytesPerRow: w,
+                                                   space: CGColorSpaceCreateDeviceGray(),
+                                                   bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return true }
+        ctx.setFillColor(gray: 1, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: rows))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        let y = pad + height / 2 - size.height / 2
+        attr.draw(with: CGRect(x: 1, y: y, width: size.width, height: size.height), options: [.usesLineFragmentOrigin])
+        NSGraphicsContext.restoreGraphicsState()
+        guard let data = ctx.data?.bindMemory(to: UInt8.self, capacity: w * rows) else { return true }
+        // Memory row 0 is the top. Rows wholly outside [pad, pad + height) in drawing coordinates are off the tape.
+        for row in 0..<rows {
+            let bottom = Double(rows - 1 - row)
+            guard bottom + 1 <= pad || bottom >= pad + height else { continue }
+            for col in 0..<w where data[row * w + col] < 128 { return true }
+        }
+        return false
     }
 
     private static func rasterize(_ img: NSImage) -> CGImage? {
