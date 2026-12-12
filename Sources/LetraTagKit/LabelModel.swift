@@ -156,7 +156,11 @@ public enum LengthMode: String, Codable, CaseIterable, Identifiable, Sendable {
 
 public struct LabelDesign: Codable, Identifiable, Hashable, Sendable {
     public var id = UUID()
-    public var name = "Untitled Label"
+    /// The name someone gave the label. Show `displayName`, which falls back to the label's text.
+    public var name = LabelDesign.untitled
+    /// True once someone has named the label (or it came from a Template); until then its name follows its text.
+    /// Missing from labels saved before names followed the text: see `followsText`.
+    public var hasCustomName: Bool?
     public var segments: [Segment] = [.text("Hello")]
     public var segmentSpacingMM: Double = 2
     public var frame: FrameStyle = .none
@@ -174,6 +178,7 @@ public struct LabelDesign: Codable, Identifiable, Hashable, Sendable {
 
     public init(name: String, segments: [Segment], frame: FrameStyle = .none) {
         self.name = name
+        self.hasCustomName = true
         self.segments = segments
         self.frame = frame
     }
@@ -183,9 +188,37 @@ public struct LabelDesign: Codable, Identifiable, Hashable, Sendable {
         var d = self
         d.id = UUID()
         d.segments = segments.map { var s = $0; s.id = UUID(); return s }
-        if let name { d.name = name }
+        if let name { d.rename(name) }
         d.modified = Date()
         return d
+    }
+
+    public static let untitled = "Untitled Label"
+    /// How much of the text a name takes.
+    public static let nameLimit = 40
+
+    /// Whether the name comes from the text. Labels saved before this was recorded follow it only if
+    /// they were still "Untitled Label".
+    public var followsText: Bool { !(hasCustomName ?? (name != Self.untitled)) }
+
+    /// The name to show: the one someone gave it, or else the first line of its first text Element.
+    public var displayName: String {
+        guard followsText else { return name }
+        for seg in segments where seg.type == .text {
+            let line = seg.text.split(whereSeparator: \.isNewline)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .first { !$0.isEmpty }
+            guard let line else { continue }
+            return line.count > Self.nameLimit ? line.prefix(Self.nameLimit) + "…" : line
+        }
+        return Self.untitled
+    }
+
+    /// Names the label, as typed. A blank name goes back to following the text.
+    public mutating func rename(_ newName: String) {
+        let blank = newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        name = blank ? Self.untitled : newName
+        hasCustomName = !blank
     }
 }
 
