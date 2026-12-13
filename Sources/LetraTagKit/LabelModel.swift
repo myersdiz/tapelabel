@@ -148,6 +148,10 @@ public struct Segment: Codable, Identifiable, Hashable, Sendable {
     public var italic = false
     public var underline = false
     public var strikethrough = false
+    // Optional so labels saved before these styles still load. Use `isOutline`, `isShadow` and `isVertical`.
+    public var outline: Bool?
+    public var shadow: Bool?
+    public var vertical: Bool?
     public var alignment: HAlign = .center
     public var letterSpacing: Double = 0
 
@@ -188,6 +192,25 @@ public struct Segment: Codable, Identifiable, Hashable, Sendable {
 
     public static func symbol(_ name: String) -> Segment {
         var seg = Segment(type: .symbol); seg.symbolName = name; return seg
+    }
+
+    /// Hollow letters: only their edges print.
+    public var isOutline: Bool {
+        get { outline ?? false }
+        set { outline = newValue }
+    }
+
+    /// Letters with a solid shadow below and to the right, set apart by a thin gap.
+    public var isShadow: Bool {
+        get { shadow ?? false }
+        set { shadow = newValue }
+    }
+
+    /// Each letter turned a quarter turn, so the text reads top to bottom when the label hangs with its start at the top.
+    /// Lines sit side by side across the tape, the first at the bottom edge.
+    public var isVertical: Bool {
+        get { vertical ?? false }
+        set { vertical = newValue }
     }
 
     public var summary: String {

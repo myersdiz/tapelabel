@@ -259,18 +259,26 @@ public enum LabelRenderer {
             }
             guard !string.isEmpty else { return nil }
             let lines = string.components(separatedBy: "\n")
-            let attr = attributed(string, seg: seg, lineCount: lines.count, height: h)
-            let size = attr.boundingRect(with: CGSize(width: 100_000, height: 100_000), options: [.usesLineFragmentOrigin]).size
-            if size.height > h + 0.5 && inkOutsideBand(attr, size: size, height: h) {
+            if lines.count > 3 { warnings.append("More than 3 lines of text will be very small.") }
+            if seg.isVertical { return placeVertical(seg, lines: lines, height: h, warnings: &warnings) }
+            let pointSize = seg.fontSize > 0 ? seg.fontSize : autoSize(seg, lineCount: lines.count, height: h)
+            let attr = attributed(string, seg: seg, size: pointSize)
+            let text = attr.boundingRect(with: CGSize(width: 100_000, height: 100_000), options: [.usesLineFragmentOrigin]).size
+            // The shadow sits below and to the right, so the Element grows by its offset both ways.
+            let pad = seg.isShadow ? shadowOffset(pointSize) : 0
+            let size = CGSize(width: ceil(text.width) + pad, height: text.height + pad)
+            let draw = { (r: CGRect) in
+                drawStyled(attr, in: CGRect(x: r.minX, y: r.minY + pad, width: ceil(text.width), height: text.height), seg: seg)
+            }
+            if size.height > h + 0.5 && inkOutsideBand(size: size, height: h, draw: draw) {
                 warnings.append("Text “\(lines[0])” is taller than the tape and will be clipped.")
             }
-            if lines.count > 3 { warnings.append("More than 3 lines of text will be very small.") }
-            let emoji = emojiFrames(in: attr, size: CGSize(width: ceil(size.width), height: size.height))
-            return Placed(segment: seg, width: ceil(size.width), draw: { _, r in
-                let y = r.midY - size.height / 2
-                attr.draw(with: CGRect(x: r.minX, y: y, width: r.width, height: size.height), options: [.usesLineFragmentOrigin])
+            let emoji = emojiFrames(in: attr, size: CGSize(width: ceil(text.width), height: text.height))
+            return Placed(segment: seg, width: size.width, draw: { _, r in
+                draw(CGRect(x: r.minX, y: r.midY - size.height / 2, width: size.width, height: size.height))
             }, emoji: { r in
-                emoji.map { $0.offsetBy(dx: r.minX, dy: r.midY - size.height / 2) }
+                // The letters sit at the top left of the box, above the shadow.
+                emoji.map { $0.offsetBy(dx: r.minX, dy: r.midY - size.height / 2 + pad) }
             })
 
         case .symbol:
@@ -339,31 +347,122 @@ public enum LabelRenderer {
         }
     }
 
-    private static func attributed(_ s: String, seg: Segment, lineCount: Int, height: Double) -> NSAttributedString {
-        func font(_ size: Double) -> NSFont {
-            var traits: NSFontTraitMask = []
-            if seg.bold { traits.insert(.boldFontMask) }
-            if seg.italic { traits.insert(.italicFontMask) }
-            let fm = NSFontManager.shared
-            var f = fm.font(withFamily: seg.fontFamily, traits: traits, weight: 5, size: size)
-                ?? NSFont.systemFont(ofSize: size, weight: seg.bold ? .bold : .regular)
-            if seg.bold && !fm.traits(of: f).contains(.boldFontMask) { f = fm.convert(f, toHaveTrait: .boldFontMask) }
-            if seg.italic && !fm.traits(of: f).contains(.italicFontMask) { f = fm.convert(f, toHaveTrait: .italicFontMask) }
-            return f
-        }
-        func lineHeight(_ f: NSFont) -> Double { ceil(f.ascender - f.descender) }
+    // MARK: - Text
 
-        var size = seg.fontSize
-        if size <= 0 {
-            // Largest size whose lines fit the available height.
-            var lo = 3.0, hi = 200.0
-            for _ in 0..<20 {
-                let mid = (lo + hi) / 2
-                if lineHeight(font(mid)) * Double(lineCount) <= height { lo = mid } else { hi = mid }
-            }
-            size = lo
+    private static func font(_ seg: Segment, size: Double) -> NSFont {
+        var traits: NSFontTraitMask = []
+        if seg.bold { traits.insert(.boldFontMask) }
+        if seg.italic { traits.insert(.italicFontMask) }
+        let fm = NSFontManager.shared
+        var f = fm.font(withFamily: seg.fontFamily, traits: traits, weight: 5, size: size)
+            ?? NSFont.systemFont(ofSize: size, weight: seg.bold ? .bold : .regular)
+        if seg.bold && !fm.traits(of: f).contains(.boldFontMask) { f = fm.convert(f, toHaveTrait: .boldFontMask) }
+        if seg.italic && !fm.traits(of: f).contains(.italicFontMask) { f = fm.convert(f, toHaveTrait: .italicFontMask) }
+        return f
+    }
+
+    private static func lineHeight(_ f: NSFont) -> Double { ceil(f.ascender - f.descender) }
+
+    /// The largest size for which `fits` holds, in head rows.
+    private static func largestSize(where fits: (Double) -> Bool) -> Double {
+        var lo = 3.0, hi = 200.0
+        for _ in 0..<20 {
+            let mid = (lo + hi) / 2
+            if fits(mid) { lo = mid } else { hi = mid }
         }
-        let f = font(size)
+        return lo
+    }
+
+    /// Auto size: the largest size whose lines, and shadow, fit the available height.
+    private static func autoSize(_ seg: Segment, lineCount: Int, height: Double) -> Double {
+        largestSize { size in
+            lineHeight(font(seg, size: size)) * Double(lineCount) + (seg.isShadow ? shadowOffset(size) : 0) <= height
+        }
+    }
+
+    /// How far the shadow falls below and to the right of the letters, in head rows.
+    private static func shadowOffset(_ size: Double) -> Double { max(2, size * 0.14) }
+
+    /// Draws text with the Element's Outline and Shadow styles. Plain text is drawn as it is.
+    private static func drawStyled(_ attr: NSAttributedString, in rect: CGRect, seg: Segment) {
+        let size = (attr.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.pointSize ?? 12
+        // Stroke widths are a percentage of the font size; these are in head rows.
+        func percent(_ dots: Double) -> Double { dots / size * 100 }
+        func with(_ extra: [NSAttributedString.Key: Any]) -> NSAttributedString {
+            let m = NSMutableAttributedString(attributedString: attr)
+            m.addAttributes(extra, range: NSRange(location: 0, length: m.length))
+            return m
+        }
+        func draw(_ a: NSAttributedString, _ r: CGRect) { a.draw(with: r, options: [.usesLineFragmentOrigin]) }
+
+        if seg.isShadow {
+            let d = shadowOffset(size)
+            draw(attr, rect.offsetBy(dx: d, dy: -d))
+            // A white edge round the letters keeps the shadow from merging into them.
+            let gap = max(0.75, size * 0.035)
+            draw(with([.foregroundColor: NSColor.white, .strokeColor: NSColor.white, .strokeWidth: percent(2 * gap)]), rect)
+        }
+        if seg.isOutline {
+            // Blank out the inside first, so a shadow doesn't show through the hollow letters.
+            draw(with([.foregroundColor: NSColor.white]), rect)
+            draw(with([.strokeColor: NSColor.black, .strokeWidth: percent(max(1.2, size * 0.07))]), rect)
+        } else {
+            draw(attr, rect)
+        }
+    }
+
+    /// Lays out vertical text: each letter turned a quarter turn anticlockwise and placed one after another along the tape,
+    /// so it reads top to bottom when the label hangs with its start at the top. Lines sit side by side across the tape,
+    /// the first at the bottom edge (on the left once the label hangs).
+    private static func placeVertical(_ seg: Segment, lines: [String], height h: Double, warnings: inout [String]) -> Placed? {
+        let letters = lines.map { $0.map(String.init) }
+        let longest = letters.map(\.count).max() ?? 0
+        guard longest > 0 else { return nil }
+        var plain = seg
+        plain.letterSpacing = 0   // Letter spacing goes between letters along the tape, below.
+        let n = Double(lines.count)
+        // A turned letter's width runs across the tape.
+        func widest(_ size: Double) -> Double {
+            letters.joined().map { attributed($0, seg: plain, size: size).size().width }.max() ?? 0
+        }
+        func pad(_ size: Double) -> Double { seg.isShadow ? shadowOffset(size) : 0 }
+
+        let size: Double
+        if seg.fontSize > 0 {
+            size = seg.fontSize
+            if (widest(size) + pad(size)) * n > h + 0.5 {
+                warnings.append("Vertical text “\(lines[0])” is too big for the tape and will be clipped.")
+            }
+        } else {
+            size = largestSize { (widest($0) + pad($0)) * n <= h }
+        }
+        let d = pad(size)
+        let column = widest(size) + d
+        let pitch = lineHeight(font(seg, size: size)) + d + seg.letterSpacing
+        let length = Double(longest) * pitch - seg.letterSpacing
+
+        return Placed(segment: seg, width: max(1, length)) { ctx, r in
+            let bottom = r.midY - n * column / 2
+            for (i, line) in letters.enumerated() {
+                let spare = Double(longest - line.count) * pitch
+                let start = switch seg.alignment { case .leading: 0.0; case .center: spare / 2; case .trailing: spare }
+                for (j, letter) in line.enumerated() {
+                    let attr = attributed(letter, seg: plain, size: size)
+                    let s = attr.size()
+                    ctx.saveGState()
+                    // Logical units are square on the tape, so turning here turns the letter on paper.
+                    ctx.translateBy(x: r.minX + start + Double(j) * pitch + (pitch - seg.letterSpacing) / 2,
+                                    y: bottom + (Double(i) + 0.5) * column)
+                    ctx.rotate(by: .pi / 2)
+                    drawStyled(attr, in: CGRect(x: -(s.width + d) / 2, y: -(s.height - d) / 2, width: s.width, height: s.height), seg: seg)
+                    ctx.restoreGState()
+                }
+            }
+        }
+    }
+
+    private static func attributed(_ s: String, seg: Segment, size: Double) -> NSAttributedString {
+        let f = font(seg, size: size)
         let para = NSMutableParagraphStyle()
         para.minimumLineHeight = lineHeight(f)
         para.maximumLineHeight = lineHeight(f)
@@ -396,9 +495,9 @@ public enum LabelRenderer {
         }
     }
 
-    /// Whether any letter drawn from `attr`, centred on a band `height` tall as on the tape, has ink outside it.
+    /// Whether text `draw` puts in a box of `size`, centred on a band `height` tall as on the tape, has ink outside it.
     /// The line height includes room for accents and descenders that many words don't use, so it overstates clipping.
-    private static func inkOutsideBand(_ attr: NSAttributedString, size: CGSize, height: Double) -> Bool {
+    private static func inkOutsideBand(size: CGSize, height: Double, draw: (CGRect) -> Void) -> Bool {
         let pad = ceil(size.height)
         let w = Int(ceil(size.width)) + 2, rows = Int(ceil(height + 2 * pad))
         guard w > 0, rows > 0, let ctx = CGContext(data: nil, width: w, height: rows, bitsPerComponent: 8, bytesPerRow: w,
@@ -409,7 +508,7 @@ public enum LabelRenderer {
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
         let y = pad + height / 2 - size.height / 2
-        attr.draw(with: CGRect(x: 1, y: y, width: size.width, height: size.height), options: [.usesLineFragmentOrigin])
+        draw(CGRect(x: 1, y: y, width: size.width, height: size.height))
         NSGraphicsContext.restoreGraphicsState()
         guard let data = ctx.data?.bindMemory(to: UInt8.self, capacity: w * rows) else { return true }
         // Memory row 0 is the top. Rows wholly outside [pad, pad + height) in drawing coordinates are off the tape.

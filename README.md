@@ -10,7 +10,7 @@ A native macOS app for the **DYMO LetraTag 200B** Bluetooth label maker, built w
 
 | Element | Options |
 |---|---|
-| Text | Multiple lines, any installed font, auto-fit or a fixed size in points, bold / italic / underline / strikethrough, line alignment, letter spacing, emoji (printed as dotted shading) |
+| Text | Multiple lines, any installed font, auto-fit or a fixed size in points, bold / italic / underline / strikethrough, outline, shadow, vertical (letters turned to read top to bottom), line alignment, letter spacing, emoji (printed as dotted shading) |
 | Symbol | 116 quick picks in categories, with search, or any [SF Symbols](https://developer.apple.com/sf-symbols/) name |
 | Date / time | Preset or custom formats, day offset for "use by" dates |
 | QR code | Free text, or a Wi-Fi network helper |
