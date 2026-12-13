@@ -35,7 +35,7 @@ public enum HAlign: String, Codable, CaseIterable, Identifiable, Sendable {
 }
 
 public enum FrameStyle: String, Codable, CaseIterable, Identifiable, Sendable {
-    case none, box, rounded, double, dashed, brackets, pill
+    case none, box, rounded, double, dashed, brackets, pill, pointed, edged, train, hearts, flowers, lizard
     public var id: String { rawValue }
     public var title: String {
         switch self {
@@ -46,6 +46,12 @@ public enum FrameStyle: String, Codable, CaseIterable, Identifiable, Sendable {
         case .dashed: "Dashed"
         case .brackets: "Brackets"
         case .pill: "Pill"
+        case .pointed: "Pointed"
+        case .edged: "Edged"
+        case .train: "Train"
+        case .hearts: "Hearts"
+        case .flowers: "Flowers"
+        case .lizard: "Lizard"
         }
     }
 }

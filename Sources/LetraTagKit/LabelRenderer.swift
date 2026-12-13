@@ -87,7 +87,15 @@ public enum LabelRenderer {
         let spacing = mm(design.segmentSpacingMM)
         let contentW = placed.reduce(0) { $0 + $1.width } + spacing * Double(max(0, placed.count - 1))
         let margin = mm(design.marginMM)
-        let hInset = design.frame == .none ? 0 : frameInset + (design.frame == .pill ? contentH / 2 : 2)
+        let pictures = BorderPictures(design.frame, height: H)
+        let hInset: Double = switch design.frame {
+        case .none: 0
+        case .pill: frameInset + contentH / 2
+        case .pointed: pointDepth(H) + 2
+        case .edged: edgeDepth + 4
+        case .train, .hearts, .flowers, .lizard: (pictures.map { max($0.startWidth, $0.endWidth) } ?? 0) + 2
+        default: frameInset + 2
+        }
 
         var total: Double
         switch design.lengthMode {
@@ -121,7 +129,7 @@ public enum LabelRenderer {
 
         // Frame
         let frameRect = CGRect(x: margin, y: 0, width: total - 2 * margin, height: H)
-        drawFrame(design.frame, in: frameRect, ctx: ctx)
+        drawFrame(design.frame, in: frameRect, pictures: pictures, ctx: ctx)
 
         // Content start x
         let innerX = frameRect.minX + hInset
@@ -400,7 +408,45 @@ public enum LabelRenderer {
 
     // MARK: - Frames
 
-    private static func drawFrame(_ style: FrameStyle, in r: CGRect, ctx: CGContext) {
+    /// How far the ends of a Pointed border reach out beside the text, in head rows.
+    private static func pointDepth(_ height: Double) -> Double { (height * 0.3).rounded() }
+
+    /// How deep the zigzag at the ends of an Edged border is, in head rows.
+    private static let edgeDepth = 4.0
+
+    /// The pictures at the ends of a picture border: SF Symbols nearly the height of the tape.
+    private struct BorderPictures {
+        var start: CGImage
+        var end: CGImage
+        /// Whether the end picture is turned to face the other way, as a mirror image of the start.
+        var mirrorEnd: Bool
+        var height: Double
+        var startWidth: Double { Double(start.width) / Double(start.height) * height }
+        var endWidth: Double { Double(end.width) / Double(end.height) * height }
+
+        init?(_ style: FrameStyle, height tape: Double) {
+            let names: (String, String, mirror: Bool)
+            switch style {
+            case .train: names = ("train.side.rear.car", "train.side.front.car", false)   // travelling the way the text reads
+            case .hearts: names = ("heart.fill", "heart.fill", false)
+            case .flowers: names = ("camera.macro", "camera.macro", false)
+            case .lizard: names = ("lizard.fill", "lizard.fill", true)
+            default: return nil
+            }
+            func picture(_ name: String) -> CGImage? {
+                let config = NSImage.SymbolConfiguration(pointSize: 128, weight: .regular).applying(.preferringMonochrome())
+                return NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config)
+                    .flatMap { LabelRenderer.rasterize($0, inBlack: true) }
+            }
+            guard let start = picture(names.0), let end = picture(names.1) else { return nil }
+            self.start = start
+            self.end = end
+            mirrorEnd = names.mirror
+            height = tape - 2
+        }
+    }
+
+    private static func drawFrame(_ style: FrameStyle, in r: CGRect, pictures: BorderPictures?, ctx: CGContext) {
         guard style != .none else { return }
         ctx.saveGState()
         ctx.setStrokeColor(gray: 0, alpha: 1)
@@ -430,6 +476,46 @@ public enum LabelRenderer {
                 ctx.addLine(to: CGPoint(x: x + t * dir, y: inner.minY))
             }
             ctx.strokePath()
+        case .pointed:
+            let d = pointDepth(inner.height)
+            ctx.move(to: CGPoint(x: inner.minX + d, y: inner.maxY))
+            ctx.addLine(to: CGPoint(x: inner.maxX - d, y: inner.maxY))
+            ctx.addLine(to: CGPoint(x: inner.maxX, y: inner.midY))
+            ctx.addLine(to: CGPoint(x: inner.maxX - d, y: inner.minY))
+            ctx.addLine(to: CGPoint(x: inner.minX + d, y: inner.minY))
+            ctx.addLine(to: CGPoint(x: inner.minX, y: inner.midY))
+            ctx.closePath()
+            ctx.strokePath()
+        case .edged:
+            // Lines along the top and bottom, joined at each end by a zigzag.
+            let t = edgeDepth, teeth = 4
+            for (x, dir) in [(inner.minX, 1.0), (inner.maxX, -1.0)] {
+                ctx.move(to: CGPoint(x: x + t * dir, y: inner.maxY))
+                for i in 1...(2 * teeth) {
+                    let y = inner.maxY - inner.height * Double(i) / Double(2 * teeth)
+                    ctx.addLine(to: CGPoint(x: i.isMultiple(of: 2) ? x + t * dir : x, y: y))
+                }
+            }
+            ctx.move(to: CGPoint(x: inner.minX + t, y: inner.maxY)); ctx.addLine(to: CGPoint(x: inner.maxX - t, y: inner.maxY))
+            ctx.move(to: CGPoint(x: inner.minX + t, y: inner.minY)); ctx.addLine(to: CGPoint(x: inner.maxX - t, y: inner.minY))
+            ctx.strokePath()
+        case .train, .hearts, .flowers, .lizard:
+            // Lines along the top and bottom between a picture at each end.
+            guard let p = pictures else { break }
+            ctx.move(to: CGPoint(x: inner.minX + p.startWidth / 2, y: inner.maxY))
+            ctx.addLine(to: CGPoint(x: inner.maxX - p.endWidth / 2, y: inner.maxY))
+            ctx.move(to: CGPoint(x: inner.minX + p.startWidth / 2, y: inner.minY))
+            ctx.addLine(to: CGPoint(x: inner.maxX - p.endWidth / 2, y: inner.minY))
+            ctx.strokePath()
+            let y = r.midY - p.height / 2
+            ctx.interpolationQuality = .high
+            ctx.draw(p.start, in: CGRect(x: r.minX, y: y, width: p.startWidth, height: p.height))
+            let end = CGRect(x: r.maxX - p.endWidth, y: y, width: p.endWidth, height: p.height)
+            if p.mirrorEnd {
+                ctx.translateBy(x: end.maxX + end.minX, y: 0)
+                ctx.scaleBy(x: -1, y: 1)
+            }
+            ctx.draw(p.end, in: end)
         }
         ctx.restoreGState()
     }
