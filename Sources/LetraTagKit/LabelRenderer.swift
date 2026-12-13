@@ -260,15 +260,16 @@ public enum LabelRenderer {
             guard !string.isEmpty else { return nil }
             let lines = string.components(separatedBy: "\n")
             if lines.count > 3 { warnings.append("More than 3 lines of text will be very small.") }
-            if seg.isVertical { return placeVertical(seg, lines: lines, height: h, warnings: &warnings) }
+            if seg.isVertical { return placeVertical(seg, lines: lines, height: h, settings: settings, warnings: &warnings) }
             let pointSize = seg.fontSize > 0 ? seg.fontSize : autoSize(seg, lineCount: lines.count, height: h)
             let attr = attributed(string, seg: seg, size: pointSize)
-            let text = attr.boundingRect(with: CGSize(width: 100_000, height: 100_000), options: [.usesLineFragmentOrigin]).size
-            // The shadow sits below and to the right, so the Element grows by its offset both ways.
-            let pad = seg.isShadow ? shadowOffset(pointSize) : 0
-            let size = CGSize(width: ceil(text.width) + pad, height: text.height + pad)
+            let measured = attr.boundingRect(with: CGSize(width: 100_000, height: 100_000), options: [.usesLineFragmentOrigin]).size
+            let textSize = CGSize(width: ceil(measured.width), height: measured.height)
+            let room = StyleRoom(seg, size: pointSize)
+            warnIfTooSmallForStyle(seg, size: pointSize, settings: settings, warnings: &warnings)
+            let size = CGSize(width: textSize.width + room.total, height: textSize.height + room.total)
             let draw = { (r: CGRect) in
-                drawStyled(attr, in: CGRect(x: r.minX, y: r.minY + pad, width: ceil(text.width), height: text.height), seg: seg)
+                drawStyled(attr, in: room.letters(in: r, size: textSize), seg: seg, size: pointSize)
             }
             if size.height > h + 0.5 && inkOutsideBand(size: size, height: h, draw: draw) {
                 warnings.append("Text “\(lines[0])” is taller than the tape and will be clipped.")
@@ -373,22 +374,54 @@ public enum LabelRenderer {
         return lo
     }
 
-    /// Auto size: the largest size whose lines, and shadow, fit the available height.
+    /// Auto size: the largest size whose lines, with room for their styles, fit the available height.
     private static func autoSize(_ seg: Segment, lineCount: Int, height: Double) -> Double {
         largestSize { size in
-            lineHeight(font(seg, size: size)) * Double(lineCount) + (seg.isShadow ? shadowOffset(size) : 0) <= height
+            lineHeight(font(seg, size: size)) * Double(lineCount) + StyleRoom(seg, size: size).total <= height
         }
     }
 
     /// How far the shadow falls below and to the right of the letters, in head rows.
     private static func shadowOffset(_ size: Double) -> Double { max(2, size * 0.14) }
 
-    /// Draws text with the Element's Outline and Shadow styles. Plain text is drawn as it is.
-    private static func drawStyled(_ attr: NSAttributedString, in rect: CGRect, seg: Segment) {
-        let size = (attr.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.pointSize ?? 12
+    /// The width of the outline round hollow letters, in head rows. It's centred on the letters' edges.
+    private static func outlineWidth(_ size: Double) -> Double { max(1.2, size * 0.07) }
+
+    /// Below this size, in head rows, outlined letters fill in and a shadow runs into the letters.
+    static let smallestStyledSize = 16.0
+
+    private static func warnIfTooSmallForStyle(_ seg: Segment, size: Double, settings: RenderSettings, warnings: inout [String]) {
+        guard seg.isOutline || seg.isShadow, size < smallestStyledSize else { return }
+        let style = seg.isOutline ? "Outline" : "Shadow"
+        let points = Int(settings.points(fromDots: smallestStyledSize).rounded(.up))
+        warnings.append("\(style) text smaller than \(points) pt may not print clearly.")
+    }
+
+    /// The extra room Outline and Shadow need round the letters, in head rows.
+    private struct StyleRoom {
+        /// The shadow, below and to the right.
+        var shadow = 0.0
+        /// The outer half of the outline, on every side.
+        var edge = 0.0
+
+        init(_ seg: Segment, size: Double) {
+            if seg.isShadow { shadow = shadowOffset(size) }
+            if seg.isOutline { edge = outlineWidth(size) / 2 }
+        }
+
+        var total: Double { shadow + 2 * edge }
+
+        /// Where letters of `size` go in a `box` that is `total` larger: at its top left, clear of the edge.
+        func letters(in box: CGRect, size: CGSize) -> CGRect {
+            CGRect(x: box.minX + edge, y: box.maxY - edge - size.height, width: size.width, height: size.height)
+        }
+    }
+
+    /// Draws text of font `size` with the Element's Outline and Shadow styles. Plain text is drawn as it is.
+    private static func drawStyled(_ attr: NSAttributedString, in rect: CGRect, seg: Segment, size: Double) {
         // Stroke widths are a percentage of the font size; these are in head rows.
         func percent(_ dots: Double) -> Double { dots / size * 100 }
-        func with(_ extra: [NSAttributedString.Key: Any]) -> NSAttributedString {
+        func restyled(_ extra: [NSAttributedString.Key: Any]) -> NSAttributedString {
             let m = NSMutableAttributedString(attributedString: attr)
             m.addAttributes(extra, range: NSRange(location: 0, length: m.length))
             return m
@@ -400,12 +433,12 @@ public enum LabelRenderer {
             draw(attr, rect.offsetBy(dx: d, dy: -d))
             // A white edge round the letters keeps the shadow from merging into them.
             let gap = max(0.75, size * 0.035)
-            draw(with([.foregroundColor: NSColor.white, .strokeColor: NSColor.white, .strokeWidth: percent(2 * gap)]), rect)
+            draw(restyled([.foregroundColor: NSColor.white, .strokeColor: NSColor.white, .strokeWidth: percent(2 * gap)]), rect)
         }
         if seg.isOutline {
             // Blank out the inside first, so a shadow doesn't show through the hollow letters.
-            draw(with([.foregroundColor: NSColor.white]), rect)
-            draw(with([.strokeColor: NSColor.black, .strokeWidth: percent(max(1.2, size * 0.07))]), rect)
+            draw(restyled([.foregroundColor: NSColor.white]), rect)
+            draw(restyled([.strokeColor: NSColor.black, .strokeWidth: percent(outlineWidth(size))]), rect)
         } else {
             draw(attr, rect)
         }
@@ -414,31 +447,36 @@ public enum LabelRenderer {
     /// Lays out vertical text: each letter turned a quarter turn anticlockwise and placed one after another along the tape,
     /// so it reads top to bottom when the label hangs with its start at the top. Lines sit side by side across the tape,
     /// the first at the bottom edge (on the left once the label hangs).
-    private static func placeVertical(_ seg: Segment, lines: [String], height h: Double, warnings: inout [String]) -> Placed? {
+    private static func placeVertical(_ seg: Segment, lines: [String], height h: Double, settings: RenderSettings,
+                                      warnings: inout [String]) -> Placed? {
         let letters = lines.map { $0.map(String.init) }
         let longest = letters.map(\.count).max() ?? 0
         guard longest > 0 else { return nil }
         var plain = seg
         plain.letterSpacing = 0   // Letter spacing goes between letters along the tape, below.
+        // A line under or through each turned letter would cross the text, not follow it.
+        plain.underline = false
+        plain.strikethrough = false
         let n = Double(lines.count)
         // A turned letter's width runs across the tape.
         func widest(_ size: Double) -> Double {
             letters.joined().map { attributed($0, seg: plain, size: size).size().width }.max() ?? 0
         }
-        func pad(_ size: Double) -> Double { seg.isShadow ? shadowOffset(size) : 0 }
+        func room(_ size: Double) -> Double { StyleRoom(seg, size: size).total }
 
         let size: Double
         if seg.fontSize > 0 {
             size = seg.fontSize
-            if (widest(size) + pad(size)) * n > h + 0.5 {
+            if (widest(size) + room(size)) * n > h + 0.5 {
                 warnings.append("Vertical text “\(lines[0])” is too big for the tape and will be clipped.")
             }
         } else {
-            size = largestSize { (widest($0) + pad($0)) * n <= h }
+            size = largestSize { (widest($0) + room($0)) * n <= h }
         }
-        let d = pad(size)
-        let column = widest(size) + d
-        let pitch = lineHeight(font(seg, size: size)) + d + seg.letterSpacing
+        warnIfTooSmallForStyle(seg, size: size, settings: settings, warnings: &warnings)
+        let styleRoom = StyleRoom(seg, size: size)
+        let column = widest(size) + styleRoom.total
+        let pitch = lineHeight(font(seg, size: size)) + styleRoom.total + seg.letterSpacing
         let length = Double(longest) * pitch - seg.letterSpacing
 
         return Placed(segment: seg, width: max(1, length)) { ctx, r in
@@ -449,12 +487,14 @@ public enum LabelRenderer {
                 for (j, letter) in line.enumerated() {
                     let attr = attributed(letter, seg: plain, size: size)
                     let s = attr.size()
+                    let box = CGRect(x: -(s.width + styleRoom.total) / 2, y: -(s.height + styleRoom.total) / 2,
+                                     width: s.width + styleRoom.total, height: s.height + styleRoom.total)
                     ctx.saveGState()
                     // Logical units are square on the tape, so turning here turns the letter on paper.
                     ctx.translateBy(x: r.minX + start + Double(j) * pitch + (pitch - seg.letterSpacing) / 2,
                                     y: bottom + (Double(i) + 0.5) * column)
                     ctx.rotate(by: .pi / 2)
-                    drawStyled(attr, in: CGRect(x: -(s.width + d) / 2, y: -(s.height - d) / 2, width: s.width, height: s.height), seg: seg)
+                    drawStyled(attr, in: styleRoom.letters(in: box, size: s), seg: seg, size: size)
                     ctx.restoreGState()
                 }
             }

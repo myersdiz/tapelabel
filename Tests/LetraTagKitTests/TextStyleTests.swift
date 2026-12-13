@@ -124,6 +124,31 @@ final class TextStyleTests: XCTestCase {
         XCTAssertTrue(ink.warnings.contains { $0.contains("clipped") }, "\(ink.warnings)")
     }
 
+    func testVerticalIgnoresUnderlineAndStrikethrough() {
+        let plain = render("AB") { $0.isVertical = true }
+        let lined = render("AB") { $0.isVertical = true; $0.underline = true; $0.strikethrough = true }
+        XCTAssertEqual(lined.bitmap, plain.bitmap)
+    }
+
+    // MARK: Small sizes
+
+    func testSmallOutlineOrShadowWarns() {
+        let small = LabelRenderer.smallestStyledSize - 2
+        XCTAssertTrue(render("Hi", dots: small) { $0.isOutline = true }.warnings.contains { $0.contains("print clearly") })
+        XCTAssertTrue(render("Hi", dots: small) { $0.isShadow = true }.warnings.contains { $0.contains("print clearly") })
+        XCTAssertFalse(render("Hi", dots: small).warnings.contains { $0.contains("print clearly") })
+        XCTAssertFalse(render("Hi") { $0.isOutline = true; $0.isShadow = true }.warnings.contains { $0.contains("print clearly") })
+    }
+
+    func testAutoSizeLeavesRoomForTheOutline() {
+        // The outline is centred on the letters' edges, so auto size makes them a little smaller to keep it on the tape.
+        let plain = render("Hgy")
+        let outline = render("Hgy") { $0.isOutline = true }
+        XCTAssertTrue(outline.warnings.isEmpty, "\(outline.warnings)")
+        XCTAssertGreaterThanOrEqual(outline.minRow, plain.minRow)
+        XCTAssertLessThanOrEqual(outline.maxRow, plain.maxRow)
+    }
+
     // MARK: Saved labels
 
     func testStylesAreOffForLabelsSavedBeforeThem() throws {

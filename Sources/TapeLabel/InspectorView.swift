@@ -101,8 +101,11 @@ struct SegmentEditor: View {
             HStack(spacing: 4) {
                 StyleToggle(on: $segment.bold, symbol: "bold", help: "Bold")
                 StyleToggle(on: $segment.italic, symbol: "italic", help: "Italic")
-                StyleToggle(on: $segment.underline, symbol: "underline", help: "Underline")
-                StyleToggle(on: $segment.strikethrough, symbol: "strikethrough", help: "Strikethrough")
+                Group {
+                    StyleToggle(on: $segment.underline, symbol: "underline", help: "Underline")
+                    StyleToggle(on: $segment.strikethrough, symbol: "strikethrough", help: "Strikethrough")
+                }
+                .disabled(segment.isVertical)   // Vertical letters are turned, so a line would cross them.
                 Spacer()
                 Picker("", selection: $segment.alignment) {
                     Image(systemName: "text.alignleft").tag(HAlign.leading)
