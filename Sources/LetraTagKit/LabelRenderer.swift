@@ -147,9 +147,12 @@ public enum LabelRenderer {
         case .trailing: innerX + innerW - contentW
         }
 
+        /// A rect in logical units as bitmap columns.
+        func toColumns(_ r: CGRect) -> CGRect { CGRect(x: r.minX * k, y: r.minY, width: r.width * k, height: r.height) }
+
         var spans: [ElementColumns] = []
         var ditherRects: [CGRect] = []   // in columns, y-up
-        var emojiRects: [CGRect] = []
+        var emojiColumns: [CGRect] = []   // emoji, in columns: darkened before dithering
         var invertRects: [CGRect] = []
         var thresholdRects: [(CGRect, Double)] = []
         ctx.saveGState()
@@ -158,12 +161,10 @@ public enum LabelRenderer {
         for p in placed {
             let r = CGRect(x: x, y: contentRect0.minY, width: p.width, height: contentH)
             p.draw(ctx, r)
-            let colRect = CGRect(x: r.minX * k, y: r.minY, width: r.width * k, height: r.height)
-            for e in p.emoji(r) {
-                let c = CGRect(x: e.minX * k, y: e.minY, width: e.width * k, height: e.height)
-                ditherRects.append(c)
-                emojiRects.append(c)
-            }
+            let colRect = toColumns(r)
+            let emoji = p.emoji(r).map(toColumns)
+            ditherRects += emoji
+            emojiColumns += emoji
             let lo = min(max(0, Int(colRect.minX.rounded())), columns)
             let hi = min(max(lo, Int(colRect.maxX.rounded())), columns)
             spans.append(ElementColumns(id: p.segment.id, columns: lo..<hi))
@@ -190,19 +191,19 @@ public enum LabelRenderer {
             return rects.contains { $0.contains(CGPoint(x: px, y: py)) }
         }
 
+        /// Changes the brightness of every pixel inside `rects`.
+        func adjust(_ rects: [CGRect], _ change: (Double) -> Double) {
+            guard !rects.isEmpty else { return }
+            for row in 0..<rows {
+                for col in 0..<columns where contains(rects, col: col, row: row) {
+                    lum[row * columns + col] = change(lum[row * columns + col])
+                }
+            }
+        }
         // Emoji are mostly pale colours; darken them so their shapes still show once dithered.
         // White stays white, so the tape round them stays blank.
-        for row in 0..<rows {
-            for col in 0..<columns where !emojiRects.isEmpty && contains(emojiRects, col: col, row: row) {
-                lum[row * columns + col] = pow(lum[row * columns + col], 2.2)
-            }
-        }
-
-        for row in 0..<rows {
-            for col in 0..<columns where !invertRects.isEmpty && contains(invertRects, col: col, row: row) {
-                lum[row * columns + col] = 1 - lum[row * columns + col]
-            }
-        }
+        adjust(emojiColumns) { pow($0, 2.2) }
+        adjust(invertRects) { 1 - $0 }
 
         var bitmap = LabelBitmap(width: columns, height: rows)
         // Floyd–Steinberg inside image regions, plain threshold elsewhere.
@@ -264,7 +265,7 @@ public enum LabelRenderer {
                 warnings.append("Text “\(lines[0])” is taller than the tape and will be clipped.")
             }
             if lines.count > 3 { warnings.append("More than 3 lines of text will be very small.") }
-            let emoji = emojiRects(attr, size: CGSize(width: ceil(size.width), height: size.height))
+            let emoji = emojiFrames(in: attr, size: CGSize(width: ceil(size.width), height: size.height))
             return Placed(segment: seg, width: ceil(size.width), draw: { _, r in
                 let y = r.midY - size.height / 2
                 attr.draw(with: CGRect(x: r.minX, y: y, width: r.width, height: size.height), options: [.usesLineFragmentOrigin])
@@ -376,9 +377,10 @@ public enum LabelRenderer {
     }
 
     /// Where the colour emoji in `attr` fall when it's drawn into a box of `size`, measured from the box's bottom left.
-    private static func emojiRects(_ attr: NSAttributedString, size: CGSize) -> [CGRect] {
+    private static func emojiFrames(in attr: NSAttributedString, size: CGSize) -> [CGRect] {
         let string = attr.string
-        let ranges = string.indices.filter { isEmoji(string[$0]) }
+        let font = attr.attribute(.font, at: 0, effectiveRange: nil) as? NSFont ?? .systemFont(ofSize: 12)
+        let ranges = string.indices.filter { string[$0].printsAsColourEmoji(fallingBackFrom: font) }
             .map { NSRange($0...$0, in: string) }
         guard !ranges.isEmpty else { return [] }
         let storage = NSTextStorage(attributedString: attr)
@@ -392,13 +394,6 @@ public enum LabelRenderer {
             let r = layout.boundingRect(forGlyphRange: glyphs, in: container)   // y down from the top
             return CGRect(x: r.minX, y: size.height - r.maxY, width: r.width, height: r.height)
         }
-    }
-
-    /// Whether a character is drawn as a colour emoji, not as a text glyph like "#" or "1".
-    static func isEmoji(_ c: Character) -> Bool {
-        guard let first = c.unicodeScalars.first else { return false }
-        return first.properties.isEmojiPresentation
-            || (first.properties.isEmoji && c.unicodeScalars.contains("\u{FE0F}"))
     }
 
     /// Whether any letter drawn from `attr`, centred on a band `height` tall as on the tape, has ink outside it.
@@ -774,5 +769,16 @@ enum FrameArt {
         ctx.setFillColor(gray: 0, alpha: 1)
         body(ctx)
         return ctx.makeImage()
+    }
+}
+
+extension Character {
+    /// Whether macOS draws this character in colour from the emoji font when `font` lacks it,
+    /// not as a text glyph like "#" or "1". Asking the font covers symbols that only become emoji through fallback.
+    func printsAsColourEmoji(fallingBackFrom font: NSFont) -> Bool {
+        guard unicodeScalars.contains(where: { $0.properties.isEmoji }) else { return false }
+        let s = String(self)
+        let used = CTFontCreateForString(font, s as CFString, CFRange(location: 0, length: (s as NSString).length))
+        return CTFontGetSymbolicTraits(used).contains(.traitColorGlyphs)
     }
 }

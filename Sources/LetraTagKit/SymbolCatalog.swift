@@ -56,14 +56,59 @@ public enum SymbolCatalog {
         ]),
     ]
 
-    /// The categories with only the symbols whose name contains `query`, or every symbol in a category whose name does.
-    /// A blank query returns every category. Categories left empty are dropped.
+    /// Everyday words for symbols whose SF Symbols name doesn't say what they show, as found in DYMO's table.
+    public static let keywords: [String: String] = [
+        "minus.circle.fill": "no entry stop",
+        "wineglass.fill": "fragile glass",
+        "flame.fill": "fire flammable",
+        "bolt.fill": "electric lightning danger",
+        "arrow.3.trianglepath": "recycle recycling",
+        "mappin": "location place",
+        "hand.point.up.fill": "finger hand",
+        "figure.roll": "wheelchair accessible disabled",
+        "figure.stand": "man men toilet restroom",
+        "figure.stand.dress": "woman women toilet restroom",
+        "face.smiling": "smiley happy",
+        "cabinet.fill": "filing cabinet",
+        "pin.fill": "pushpin drawing pin",
+        "chart.xyaxis.line": "graph chart",
+        "megaphone.fill": "loudspeaker announcement",
+        "powerplug.fill": "power socket",
+        "cable.connector": "charger usb",
+        "desktopcomputer": "computer monitor",
+        "opticaldisc.fill": "cd dvd disc",
+        "movieclapper.fill": "film movie clapperboard",
+        "music.note": "music song",
+        "cup.and.saucer.fill": "coffee tea",
+        "mug.fill": "coffee tea",
+        "wineglass": "wine drink",
+        "fork.knife": "food kitchen eat",
+        "pills.fill": "medicine",
+        "cross.case.fill": "first aid medical",
+        "camera.macro": "flower tulip",
+        "drop.fill": "water",
+        "truck.box.fill": "lorry delivery",
+        "train.side.front.car": "train railway",
+        "sailboat.fill": "boat ship",
+        "figure.outdoor.cycle": "cycling bike",
+        "figure.run": "running",
+        "pawprint.fill": "pet paw",
+        "hare.fill": "rabbit bunny",
+        "tortoise.fill": "turtle",
+        "ladybug.fill": "bug insect",
+        "lizard.fill": "reptile",
+        "archivebox.fill": "storage box",
+        "tag.fill": "price label",
+    ]
+
+    /// The categories with only the symbols whose name or everyday words contain `query`, or every symbol in a category
+    /// whose name does. A blank query returns every category. Categories left empty are dropped.
     public static func search(_ query: String) -> [Category] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return categories }
         return categories.compactMap { category in
             if category.name.lowercased().contains(q) { return category }
-            let matches = category.symbols.filter { $0.lowercased().contains(q) }
+            let matches = category.symbols.filter { ($0 + " " + (keywords[$0] ?? "")).lowercased().contains(q) }
             return matches.isEmpty ? nil : Category(name: category.name, symbols: matches)
         }
     }

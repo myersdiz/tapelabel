@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import LetraTagKit
 
@@ -23,6 +24,27 @@ final class EmojiPrintTests: XCTestCase {
             let b = bitmap(emoji)
             XCTAssertGreaterThan(ink(b), 120, "\(emoji) should print as more than a few dots")
         }
+    }
+
+    func testEmojiKeepTheirShapeNotASolidBlob() {
+        // Inside the emoji's outline some dots print and some don't, so features like eyes and stripes show.
+        for emoji in ["🐷", "🍎"] {
+            let b = bitmap(emoji)
+            let cols = (0..<b.width).filter { c in (0..<b.height).contains { b[c, $0] } }
+            let rows = (0..<b.height).filter { r in (0..<b.width).contains { b[$0, r] } }
+            let box = cols.count * rows.count
+            let share = Double(ink(b)) / Double(box)
+            XCTAssertTrue((0.2...0.8).contains(share), "\(emoji) inks \(Int(share * 100))% of its box")
+        }
+    }
+
+    func testSymbolsThatOnlyBecomeEmojiThroughFallbackAreFound() {
+        let font = NSFont(name: "Helvetica Neue", size: 20)!
+        XCTAssertTrue(Character("🐷").printsAsColourEmoji(fallingBackFrom: font))
+        XCTAssertTrue(Character("☠️").printsAsColourEmoji(fallingBackFrom: font))
+        XCTAssertFalse(Character("#").printsAsColourEmoji(fallingBackFrom: font))
+        XCTAssertFalse(Character("1").printsAsColourEmoji(fallingBackFrom: font))
+        XCTAssertFalse(Character("A").printsAsColourEmoji(fallingBackFrom: font))
     }
 
     func testLettersBesideAnEmojiStayCrisp() {

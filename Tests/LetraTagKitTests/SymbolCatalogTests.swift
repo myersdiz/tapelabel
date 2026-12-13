@@ -53,4 +53,16 @@ final class SymbolCatalogTests: XCTestCase {
         XCTAssertTrue(SymbolCatalog.search("zzz-nothing").isEmpty)
         XCTAssertEqual(SymbolCatalog.search("  ").map(\.name), SymbolCatalog.categories.map(\.name))
     }
+
+    func testSearchFindsSymbolsByEverydayWords() {
+        let expected = ["wheelchair": "figure.roll", "fragile": "wineglass.fill", "no entry": "minus.circle.fill",
+                        "flower": "camera.macro", "recycl": "arrow.3.trianglepath"]
+        for (word, symbol) in expected {
+            XCTAssertTrue(SymbolCatalog.search(word).flatMap(\.symbols).contains(symbol), word)
+        }
+    }
+
+    func testEveryKeywordIsForASymbolInTheGrid() {
+        XCTAssertEqual(Set(SymbolCatalog.keywords.keys).subtracting(all), [])
+    }
 }
