@@ -60,6 +60,8 @@ public enum LabelRenderer {
         var segment: Segment
         var width: Double   // logical
         var draw: (CGContext, CGRect) -> Void
+        /// Where colour emoji are drawn, given the Element's rect; they're dithered like photos.
+        var emoji: (CGRect) -> [CGRect] = { _ in [] }
     }
 
     public static func render(_ design: LabelDesign, settings: RenderSettings = .init(), now: Date = Date()) -> RenderResult {
@@ -147,6 +149,7 @@ public enum LabelRenderer {
 
         var spans: [ElementColumns] = []
         var ditherRects: [CGRect] = []   // in columns, y-up
+        var emojiRects: [CGRect] = []
         var invertRects: [CGRect] = []
         var thresholdRects: [(CGRect, Double)] = []
         ctx.saveGState()
@@ -156,6 +159,11 @@ public enum LabelRenderer {
             let r = CGRect(x: x, y: contentRect0.minY, width: p.width, height: contentH)
             p.draw(ctx, r)
             let colRect = CGRect(x: r.minX * k, y: r.minY, width: r.width * k, height: r.height)
+            for e in p.emoji(r) {
+                let c = CGRect(x: e.minX * k, y: e.minY, width: e.width * k, height: e.height)
+                ditherRects.append(c)
+                emojiRects.append(c)
+            }
             let lo = min(max(0, Int(colRect.minX.rounded())), columns)
             let hi = min(max(lo, Int(colRect.maxX.rounded())), columns)
             spans.append(ElementColumns(id: p.segment.id, columns: lo..<hi))
@@ -180,6 +188,14 @@ public enum LabelRenderer {
             let py = Double(rows - 1 - row) + 0.5
             let px = Double(col) + 0.5
             return rects.contains { $0.contains(CGPoint(x: px, y: py)) }
+        }
+
+        // Emoji are mostly pale colours; darken them so their shapes still show once dithered.
+        // White stays white, so the tape round them stays blank.
+        for row in 0..<rows {
+            for col in 0..<columns where !emojiRects.isEmpty && contains(emojiRects, col: col, row: row) {
+                lum[row * columns + col] = pow(lum[row * columns + col], 2.2)
+            }
         }
 
         for row in 0..<rows {
@@ -248,10 +264,13 @@ public enum LabelRenderer {
                 warnings.append("Text “\(lines[0])” is taller than the tape and will be clipped.")
             }
             if lines.count > 3 { warnings.append("More than 3 lines of text will be very small.") }
-            return Placed(segment: seg, width: ceil(size.width)) { _, r in
+            let emoji = emojiRects(attr, size: CGSize(width: ceil(size.width), height: size.height))
+            return Placed(segment: seg, width: ceil(size.width), draw: { _, r in
                 let y = r.midY - size.height / 2
                 attr.draw(with: CGRect(x: r.minX, y: y, width: r.width, height: size.height), options: [.usesLineFragmentOrigin])
-            }
+            }, emoji: { r in
+                emoji.map { $0.offsetBy(dx: r.minX, dy: r.midY - size.height / 2) }
+            })
 
         case .symbol:
             guard let cg = symbolImage(seg.symbolName, bold: seg.bold) else {
@@ -354,6 +373,32 @@ public enum LabelRenderer {
         if seg.underline { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
         if seg.strikethrough { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
         return NSAttributedString(string: s, attributes: attrs)
+    }
+
+    /// Where the colour emoji in `attr` fall when it's drawn into a box of `size`, measured from the box's bottom left.
+    private static func emojiRects(_ attr: NSAttributedString, size: CGSize) -> [CGRect] {
+        let string = attr.string
+        let ranges = string.indices.filter { isEmoji(string[$0]) }
+            .map { NSRange($0...$0, in: string) }
+        guard !ranges.isEmpty else { return [] }
+        let storage = NSTextStorage(attributedString: attr)
+        let layout = NSLayoutManager()
+        storage.addLayoutManager(layout)
+        let container = NSTextContainer(size: CGSize(width: size.width, height: 100_000))
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        return ranges.map { range in
+            let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            let r = layout.boundingRect(forGlyphRange: glyphs, in: container)   // y down from the top
+            return CGRect(x: r.minX, y: size.height - r.maxY, width: r.width, height: r.height)
+        }
+    }
+
+    /// Whether a character is drawn as a colour emoji, not as a text glyph like "#" or "1".
+    static func isEmoji(_ c: Character) -> Bool {
+        guard let first = c.unicodeScalars.first else { return false }
+        return first.properties.isEmojiPresentation
+            || (first.properties.isEmoji && c.unicodeScalars.contains("\u{FE0F}"))
     }
 
     /// Whether any letter drawn from `attr`, centred on a band `height` tall as on the tape, has ink outside it.
