@@ -87,14 +87,17 @@ public enum LabelRenderer {
         let spacing = mm(design.segmentSpacingMM)
         let contentW = placed.reduce(0) { $0 + $1.width } + spacing * Double(max(0, placed.count - 1))
         let margin = mm(design.marginMM)
-        let pictures = BorderPictures(design.frame, height: H)
+        let pictures = FramePictures(design.frame, tapeHeight: H)
+        if design.frame.pictureSymbols != nil && pictures == nil {
+            warnings.append("This Mac doesn’t have the pictures for the \(design.frame.title) frame, so it prints as lines only.")
+        }
+        // Room between each end of the frame and the content.
         let hInset: Double = switch design.frame {
         case .none: 0
         case .pill: frameInset + contentH / 2
         case .pointed: pointDepth(H) + 2
-        case .edged: edgeDepth + 4
-        case .train, .hearts, .flowers, .lizard: (pictures.map { max($0.startWidth, $0.endWidth) } ?? 0) + 2
-        default: frameInset + 2
+        case .edged: edgeDepth + 4   // more than the others, or the zigzag's points touch the first letter
+        default: pictures.map { max($0.startWidth, $0.endWidth) + 2 } ?? frameInset + 2
         }
 
         var total: Double
@@ -249,13 +252,7 @@ public enum LabelRenderer {
             }
 
         case .symbol:
-            // Rasterize large, then let CoreGraphics scale down (NSImage symbol drawing is unreliable in offscreen contexts).
-            // Monochrome keeps cut-outs (the check in "checkmark.circle.fill") transparent, so they print as blank tape.
-            // A palette colour would paint every layer, cut-outs included, black.
-            let config = NSImage.SymbolConfiguration(pointSize: 128, weight: seg.bold ? .bold : .regular)
-                .applying(.preferringMonochrome())
-            guard let img = NSImage(systemSymbolName: seg.symbolName, accessibilityDescription: nil)?.withSymbolConfiguration(config),
-                  let cg = rasterize(img, inBlack: true) else {
+            guard let cg = symbolImage(seg.symbolName, bold: seg.bold) else {
                 warnings.append("Unknown symbol “\(seg.symbolName)”.")
                 return nil
             }
@@ -401,6 +398,17 @@ public enum LabelRenderer {
         return ctx.makeImage()
     }
 
+    /// An SF Symbol drawn in black on a transparent background, large enough to scale down cleanly.
+    private static func symbolImage(_ name: String, bold: Bool = false) -> CGImage? {
+        // Rasterize large, then let CoreGraphics scale down (NSImage symbol drawing is unreliable in offscreen contexts).
+        // Monochrome keeps cut-outs (the check in "checkmark.circle.fill") transparent, so they print as blank tape.
+        // A palette colour would paint every layer, cut-outs included, black.
+        let config = NSImage.SymbolConfiguration(pointSize: 128, weight: bold ? .bold : .regular)
+            .applying(.preferringMonochrome())
+        return NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config)
+            .flatMap { rasterize($0, inBlack: true) }
+    }
+
     private static func ciImage(_ image: CIImage?) -> CGImage? {
         guard let image else { return nil }
         return CIContext(options: [.useSoftwareRenderer: true]).createCGImage(image, from: image.extent)
@@ -408,14 +416,18 @@ public enum LabelRenderer {
 
     // MARK: - Frames
 
-    /// How far the ends of a Pointed border reach out beside the text, in head rows.
+    /// How far the ends of a Pointed frame reach out beside the content, for a tape `height` head rows tall.
     private static func pointDepth(_ height: Double) -> Double { (height * 0.3).rounded() }
 
-    /// How deep the zigzag at the ends of an Edged border is, in head rows.
+    /// How deep the zigzag at the ends of an Edged frame is, in head rows.
     private static let edgeDepth = 4.0
 
-    /// The pictures at the ends of a picture border: SF Symbols nearly the height of the tape.
-    private struct BorderPictures {
+    /// How many points the zigzag at each end of an Edged frame has.
+    private static let edgeTeeth = 4
+
+    /// The pictures at the ends of a picture frame: SF Symbols a row short of the tape at top and bottom,
+    /// so they sit between the frame's lines.
+    private struct FramePictures {
         var start: CGImage
         var end: CGImage
         /// Whether the end picture is turned to face the other way, as a mirror image of the start.
@@ -424,29 +436,18 @@ public enum LabelRenderer {
         var startWidth: Double { Double(start.width) / Double(start.height) * height }
         var endWidth: Double { Double(end.width) / Double(end.height) * height }
 
-        init?(_ style: FrameStyle, height tape: Double) {
-            let names: (String, String, mirror: Bool)
-            switch style {
-            case .train: names = ("train.side.rear.car", "train.side.front.car", false)   // travelling the way the text reads
-            case .hearts: names = ("heart.fill", "heart.fill", false)
-            case .flowers: names = ("camera.macro", "camera.macro", false)
-            case .lizard: names = ("lizard.fill", "lizard.fill", true)
-            default: return nil
-            }
-            func picture(_ name: String) -> CGImage? {
-                let config = NSImage.SymbolConfiguration(pointSize: 128, weight: .regular).applying(.preferringMonochrome())
-                return NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config)
-                    .flatMap { LabelRenderer.rasterize($0, inBlack: true) }
-            }
-            guard let start = picture(names.0), let end = picture(names.1) else { return nil }
+        /// Nil for a frame without pictures, or if this Mac lacks the symbols.
+        init?(_ style: FrameStyle, tapeHeight: Double) {
+            guard let names = style.pictureSymbols,
+                  let start = symbolImage(names.start), let end = symbolImage(names.end) else { return nil }
             self.start = start
             self.end = end
-            mirrorEnd = names.mirror
-            height = tape - 2
+            mirrorEnd = names.mirrorEnd
+            height = tapeHeight - 2
         }
     }
 
-    private static func drawFrame(_ style: FrameStyle, in r: CGRect, pictures: BorderPictures?, ctx: CGContext) {
+    private static func drawFrame(_ style: FrameStyle, in r: CGRect, pictures: FramePictures?, ctx: CGContext) {
         guard style != .none else { return }
         ctx.saveGState()
         ctx.setStrokeColor(gray: 0, alpha: 1)
@@ -477,7 +478,7 @@ public enum LabelRenderer {
             }
             ctx.strokePath()
         case .pointed:
-            let d = pointDepth(inner.height)
+            let d = pointDepth(r.height)   // as in the layout, so the content keeps clear of the points
             ctx.move(to: CGPoint(x: inner.minX + d, y: inner.maxY))
             ctx.addLine(to: CGPoint(x: inner.maxX - d, y: inner.maxY))
             ctx.addLine(to: CGPoint(x: inner.maxX, y: inner.midY))
@@ -488,7 +489,7 @@ public enum LabelRenderer {
             ctx.strokePath()
         case .edged:
             // Lines along the top and bottom, joined at each end by a zigzag.
-            let t = edgeDepth, teeth = 4
+            let t = edgeDepth, teeth = edgeTeeth
             for (x, dir) in [(inner.minX, 1.0), (inner.maxX, -1.0)] {
                 ctx.move(to: CGPoint(x: x + t * dir, y: inner.maxY))
                 for i in 1...(2 * teeth) {

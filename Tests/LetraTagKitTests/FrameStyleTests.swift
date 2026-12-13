@@ -1,8 +1,8 @@
 import XCTest
 @testable import LetraTagKit
 
-/// The Pointed, Edged and picture border styles (issue #34).
-final class BorderStyleTests: XCTestCase {
+/// The Pointed, Edged and picture frame styles (issue #34).
+final class FrameStyleTests: XCTestCase {
     private func render(_ frame: FrameStyle, text: String = "Kitchen") -> RenderResult {
         LabelRenderer.render(LabelDesign(name: "", segments: [.text(text)], frame: frame))
     }
@@ -38,22 +38,22 @@ final class BorderStyleTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(turns, 3, "\(firsts)")
     }
 
-    func testPictureBordersLeaveRoomForThePictures() {
+    func testPictureFramesLeaveRoomForThePictures() {
         let box = render(.box).bitmap.width
-        for style in [FrameStyle.train, .hearts, .flowers, .lizard] {
+        for style in FrameStyle.allCases.filter({ $0.pictureSymbols != nil }) {
             XCTAssertGreaterThan(render(style).bitmap.width, box + 20, "\(style)")
         }
     }
 
-    func testPictureBordersDrawLinesAlongTheTopAndBottom() {
+    func testPictureFramesDrawLinesAlongTheTopAndBottom() {
         let b = render(.hearts).bitmap
         let mid = b.width / 2
         XCTAssertTrue((0..<3).contains { b[mid, $0] }, "top line")
         XCTAssertTrue(((b.height - 3)..<b.height).contains { b[mid, $0] }, "bottom line")
     }
 
-    func testPictureBordersDiffer() {
-        let pictures = [FrameStyle.train, .hearts, .flowers, .lizard].map { render($0).bitmap }
+    func testPictureFramesDiffer() {
+        let pictures = FrameStyle.allCases.filter { $0.pictureSymbols != nil }.map { render($0).bitmap }
         XCTAssertEqual(Set(pictures.map(\.pixels)).count, pictures.count)
     }
 

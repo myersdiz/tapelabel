@@ -49,9 +49,21 @@ public enum FrameStyle: String, Codable, CaseIterable, Identifiable, Sendable {
         case .pointed: "Pointed"
         case .edged: "Edged"
         case .train: "Train"
-        case .hearts: "Hearts"
+        case .hearts: "Sweet Hearts"
         case .flowers: "Flowers"
         case .lizard: "Lizard"
+        }
+    }
+
+    /// The SF Symbols at each end of a picture frame, or nil for a frame drawn only with lines.
+    /// `mirrorEnd` turns the end picture to face outward.
+    public var pictureSymbols: (start: String, end: String, mirrorEnd: Bool)? {
+        switch self {
+        case .train: ("train.side.rear.car", "train.side.front.car", false)   // travelling the way the text reads
+        case .hearts: ("heart.fill", "heart.fill", false)
+        case .flowers: ("camera.macro", "camera.macro", false)   // Apple's macro-mode icon is a tulip
+        case .lizard: ("lizard.fill", "lizard.fill", true)
+        default: nil
         }
     }
 }
