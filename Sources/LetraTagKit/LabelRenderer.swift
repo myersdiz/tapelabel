@@ -274,12 +274,13 @@ public enum LabelRenderer {
             if size.height > h + 0.5 && inkOutsideBand(size: size, height: h, draw: draw) {
                 warnings.append("Text “\(lines[0])” is taller than the tape and will be clipped.")
             }
-            let emoji = emojiFrames(in: attr, size: CGSize(width: ceil(text.width), height: text.height))
-            return Placed(segment: seg, width: size.width, draw: { _, r in
-                draw(CGRect(x: r.minX, y: r.midY - size.height / 2, width: size.width, height: size.height))
-            }, emoji: { r in
-                // The letters sit at the top left of the box, above the shadow.
-                emoji.map { $0.offsetBy(dx: r.minX, dy: r.midY - size.height / 2 + pad) }
+            let emoji = emojiFrames(in: attr, size: textSize)
+            func box(_ r: CGRect) -> CGRect {
+                CGRect(x: r.minX, y: r.midY - size.height / 2, width: size.width, height: size.height)
+            }
+            return Placed(segment: seg, width: size.width, draw: { _, r in draw(box(r)) }, emoji: { r in
+                let letters = room.letters(in: box(r), size: textSize)
+                return emoji.map { $0.offsetBy(dx: letters.minX, dy: letters.minY) }
             })
 
         case .symbol:

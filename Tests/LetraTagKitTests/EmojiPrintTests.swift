@@ -26,6 +26,16 @@ final class EmojiPrintTests: XCTestCase {
         }
     }
 
+    func testPaleEmojiStillPrintInShadowAndOutlineText() {
+        // Shadow and Outline move the letters inside their box, so the emoji's dithered area must move with them.
+        for style in ["shadow", "outline"] {
+            var seg = Segment.text("🐷")
+            if style == "shadow" { seg.shadow = true } else { seg.outline = true }
+            let b = LabelRenderer.render(LabelDesign(name: "", segments: [seg])).bitmap
+            XCTAssertGreaterThan(ink(b), 120, "a pig with \(style) should print as more than a few dots")
+        }
+    }
+
     func testEmojiKeepTheirShapeNotASolidBlob() {
         // Inside the emoji's outline some dots print and some don't, so features like eyes and stripes show.
         for emoji in ["🐷", "🍎"] {
