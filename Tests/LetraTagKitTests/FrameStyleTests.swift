@@ -14,7 +14,7 @@ final class FrameStyleTests: XCTestCase {
     }
 
     func testNewStylesRenderCleanly() {
-        for style in [FrameStyle.pointed, .edged, .train, .hearts, .flowers, .lizard] {
+        for style in [FrameStyle.pointed, .edged, .train, .hearts, .flowers, .alligator] {
             let result = render(style)
             XCTAssertTrue(result.warnings.isEmpty, "\(style): \(result.warnings)")
             XCTAssertNotEqual(result.bitmap, render(.none).bitmap, "\(style) should draw something")
@@ -40,7 +40,7 @@ final class FrameStyleTests: XCTestCase {
 
     func testPictureFramesLeaveRoomForThePictures() {
         let box = render(.box).bitmap.width
-        for style in FrameStyle.allCases.filter({ $0.pictureSymbols != nil }) {
+        for style in FrameStyle.allCases.filter({ $0.endPictures != nil }) {
             XCTAssertGreaterThan(render(style).bitmap.width, box + 20, "\(style)")
         }
     }
@@ -53,7 +53,7 @@ final class FrameStyleTests: XCTestCase {
     }
 
     func testPictureFramesDiffer() {
-        let pictures = FrameStyle.allCases.filter { $0.pictureSymbols != nil }.map { render($0).bitmap }
+        let pictures = FrameStyle.allCases.filter { $0.endPictures != nil }.map { render($0).bitmap }
         XCTAssertEqual(Set(pictures.map(\.pixels)).count, pictures.count)
     }
 
@@ -67,6 +67,46 @@ final class FrameStyleTests: XCTestCase {
             for i in 0..<30 { start.append(b[first + i, row]); end.append(b[last - i, row]) }
         }
         XCTAssertNotEqual(start, end)
+    }
+
+    // MARK: Alligator
+
+    /// The columns from the first ink to the last.
+    private func inkSpan(_ b: LabelBitmap) -> ClosedRange<Int> {
+        let cols = (0..<b.width).filter { c in (0..<b.height).contains { b[c, $0] } }
+        return cols.first!...cols.last!
+    }
+
+    func testAlligatorHasAHeadAtTheStartAndATailAtTheEnd() {
+        let b = render(.alligator).bitmap
+        let span = inkSpan(b)
+        var start: [Bool] = [], end: [Bool] = []
+        for row in 0..<b.height {
+            for i in 0..<30 { start.append(b[span.lowerBound + i, row]); end.append(b[span.upperBound - i, row]) }
+        }
+        XCTAssertNotEqual(start, end)
+    }
+
+    func testAlligatorMouthIsOpen() {
+        // Somewhere near the snout, a column has jaw above and below with a gap between.
+        let b = render(.alligator).bitmap
+        let span = inkSpan(b)
+        let open = (span.lowerBound..<(span.lowerBound + 30)).contains { col in
+            let ink = (0..<b.height).map { b[col, $0] }
+            guard let top = ink.firstIndex(of: true), let bottom = ink.lastIndex(of: true), bottom - top > 6 else { return false }
+            return ink[top...bottom].filter { !$0 }.count >= 3
+        }
+        XCTAssertTrue(open)
+    }
+
+    func testAlligatorBellyRunsFromHeadToTail() {
+        // The bottom line is the alligator's belly: one unbroken run of ink.
+        let b = render(.alligator).bitmap
+        let row = b.height - 1
+        let ink = (0..<b.width).map { b[$0, row] }
+        let runs = zip(ink, [false] + ink).filter { $0 && !$1 }.count
+        XCTAssertEqual(runs, 1)
+        XCTAssertGreaterThan(ink.filter { $0 }.count, b.width / 2)
     }
 
     func testSavedFramesStillLoad() throws {

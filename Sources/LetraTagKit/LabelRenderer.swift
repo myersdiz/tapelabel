@@ -88,7 +88,7 @@ public enum LabelRenderer {
         let contentW = placed.reduce(0) { $0 + $1.width } + spacing * Double(max(0, placed.count - 1))
         let margin = mm(design.marginMM)
         let pictures = FramePictures(design.frame, tapeHeight: H)
-        if design.frame.pictureSymbols != nil && pictures == nil {
+        if design.frame.endPictures != nil && pictures == nil {
             warnings.append("This Mac doesn’t have the pictures for the \(design.frame.title) frame, so it prints as lines only.")
         }
         // Room between each end of the frame and the content.
@@ -425,25 +425,35 @@ public enum LabelRenderer {
     /// How many points the zigzag at each end of an Edged frame has.
     private static let edgeTeeth = 4
 
-    /// The pictures at the ends of a picture frame: SF Symbols a row short of the tape at top and bottom,
-    /// so they sit between the frame's lines.
+    /// The pictures at the ends of a picture frame, drawn ready to scale onto the tape.
     private struct FramePictures {
         var start: CGImage
         var end: CGImage
         /// Whether the end picture is turned to face the other way, as a mirror image of the start.
         var mirrorEnd: Bool
-        var height: Double
-        var startWidth: Double { Double(start.width) / Double(start.height) * height }
-        var endWidth: Double { Double(end.width) / Double(end.height) * height }
+        var startHeight: Double
+        var endHeight: Double
+        var startWidth: Double { Double(start.width) / Double(start.height) * startHeight }
+        var endWidth: Double { Double(end.width) / Double(end.height) * endHeight }
 
         /// Nil for a frame without pictures, or if this Mac lacks the symbols.
         init?(_ style: FrameStyle, tapeHeight: Double) {
-            guard let names = style.pictureSymbols,
-                  let start = symbolImage(names.start), let end = symbolImage(names.end) else { return nil }
+            guard let pictures = style.endPictures,
+                  let start = Self.image(pictures.start), let end = Self.image(pictures.end) else { return nil }
             self.start = start
             self.end = end
-            mirrorEnd = names.mirrorEnd
-            height = tapeHeight - 2
+            mirrorEnd = pictures.mirrorEnd
+            // Symbols stop a row short of the tape at top and bottom, so they sit between the frame's lines.
+            startHeight = pictures.start.fillsTape ? tapeHeight : tapeHeight - 2
+            endHeight = pictures.end.fillsTape ? tapeHeight : tapeHeight - 2
+        }
+
+        private static func image(_ picture: FramePicture) -> CGImage? {
+            switch picture {
+            case .symbol(let name): symbolImage(name)
+            case .alligatorHead: AlligatorArt.head()
+            case .alligatorTail: AlligatorArt.tail()
+            }
         }
     }
 
@@ -500,18 +510,17 @@ public enum LabelRenderer {
             ctx.move(to: CGPoint(x: inner.minX + t, y: inner.maxY)); ctx.addLine(to: CGPoint(x: inner.maxX - t, y: inner.maxY))
             ctx.move(to: CGPoint(x: inner.minX + t, y: inner.minY)); ctx.addLine(to: CGPoint(x: inner.maxX - t, y: inner.minY))
             ctx.strokePath()
-        case .train, .hearts, .flowers, .lizard:
-            // Lines along the top and bottom between a picture at each end.
+        case .train, .hearts, .flowers, .alligator:
+            // Lines along the top and bottom from one picture to the other.
             guard let p = pictures else { break }
-            ctx.move(to: CGPoint(x: inner.minX + p.startWidth / 2, y: inner.maxY))
-            ctx.addLine(to: CGPoint(x: inner.maxX - p.endWidth / 2, y: inner.maxY))
-            ctx.move(to: CGPoint(x: inner.minX + p.startWidth / 2, y: inner.minY))
-            ctx.addLine(to: CGPoint(x: inner.maxX - p.endWidth / 2, y: inner.minY))
+            for y in [inner.maxY, inner.minY] {
+                ctx.move(to: CGPoint(x: r.minX + p.startWidth, y: y))
+                ctx.addLine(to: CGPoint(x: r.maxX - p.endWidth, y: y))
+            }
             ctx.strokePath()
-            let y = r.midY - p.height / 2
             ctx.interpolationQuality = .high
-            ctx.draw(p.start, in: CGRect(x: r.minX, y: y, width: p.startWidth, height: p.height))
-            let end = CGRect(x: r.maxX - p.endWidth, y: y, width: p.endWidth, height: p.height)
+            ctx.draw(p.start, in: CGRect(x: r.minX, y: r.midY - p.startHeight / 2, width: p.startWidth, height: p.startHeight))
+            let end = CGRect(x: r.maxX - p.endWidth, y: r.midY - p.endHeight / 2, width: p.endWidth, height: p.endHeight)
             if p.mirrorEnd {
                 ctx.translateBy(x: end.maxX + end.minX, y: 0)
                 ctx.scaleBy(x: -1, y: 1)
@@ -529,5 +538,81 @@ public extension LabelRenderer {
         d.marginMM = 2
         d.frame = .box
         return render(d, settings: settings).bitmap
+    }
+}
+
+/// TapeLabel's own alligator for the Alligator frame, drawn as shapes so it scales to any tape.
+/// Coordinates are in tape heights, y up: the frame's top and bottom lines are its back and belly.
+enum AlligatorArt {
+    /// The head, facing left with its jaws open. Its back and belly meet the frame's lines on the right.
+    static func head() -> CGImage? {
+        draw(width: 1.5) { ctx in
+            let p = CGMutablePath()
+            p.move(to: CGPoint(x: 1.5, y: 1))
+            p.addLine(to: CGPoint(x: 1.1, y: 1))
+            p.addQuadCurve(to: CGPoint(x: 0.25, y: 0.84), control: CGPoint(x: 0.7, y: 0.99))   // skull to snout
+            p.addQuadCurve(to: CGPoint(x: 0.02, y: 0.76), control: CGPoint(x: 0.08, y: 0.92))  // nostril bump
+            p.addQuadCurve(to: CGPoint(x: 0.1, y: 0.62), control: CGPoint(x: 0, y: 0.64))
+            teeth(p, to: CGPoint(x: 1.05, y: 0.58), count: 6, depth: -0.08)                    // upper teeth point down
+            p.addLine(to: CGPoint(x: 1.22, y: 0.45))                                           // the hinge of the jaw
+            p.addLine(to: CGPoint(x: 1.05, y: 0.32))
+            teeth(p, to: CGPoint(x: 0.25, y: 0.28), count: 5, depth: 0.08)                     // lower teeth point up
+            p.addQuadCurve(to: CGPoint(x: 0.35, y: 0.06), control: CGPoint(x: 0.14, y: 0.2))   // chin
+            p.addQuadCurve(to: CGPoint(x: 1.0, y: 0), control: CGPoint(x: 0.55, y: 0))
+            p.addLine(to: CGPoint(x: 1.5, y: 0))
+            // The back of the head curves in, so only the back and belly join the frame's lines.
+            p.addLine(to: CGPoint(x: 1.5, y: 0.06))
+            p.addQuadCurve(to: CGPoint(x: 1.5, y: 0.94), control: CGPoint(x: 1.05, y: 0.5))
+            p.closeSubpath()
+            ctx.addPath(p)
+            ctx.fillPath()
+            // The eye: a hole with a pupil in it.
+            ctx.setBlendMode(.clear)
+            ctx.fillEllipse(in: CGRect(x: 0.9, y: 0.7, width: 0.22, height: 0.22))
+            ctx.setBlendMode(.normal)
+            ctx.fillEllipse(in: CGRect(x: 0.98, y: 0.76, width: 0.1, height: 0.1))
+        }
+    }
+
+    /// The tail, tapering to a point on the right with a ridge of spikes along its top.
+    static func tail() -> CGImage? {
+        draw(width: 1.8) { ctx in
+            let p = CGMutablePath()
+            p.move(to: CGPoint(x: 0, y: 1))
+            p.addLine(to: CGPoint(x: 0.1, y: 0.88))
+            teeth(p, to: CGPoint(x: 1.5, y: 0.62), count: 6, depth: 0.1)                       // the ridge
+            p.addQuadCurve(to: CGPoint(x: 1.8, y: 0.56), control: CGPoint(x: 1.68, y: 0.62))   // the tip
+            p.addQuadCurve(to: CGPoint(x: 0.6, y: 0.26), control: CGPoint(x: 1.3, y: 0.36))
+            p.addQuadCurve(to: CGPoint(x: 0, y: 0), control: CGPoint(x: 0.22, y: 0.1))
+            // The start of the tail curves in, so only the back and belly join the frame's lines.
+            p.addLine(to: CGPoint(x: 0, y: 0.06))
+            p.addQuadCurve(to: CGPoint(x: 0, y: 0.94), control: CGPoint(x: 0.4, y: 0.5))
+            p.closeSubpath()
+            ctx.addPath(p)
+            ctx.fillPath()
+        }
+    }
+
+    /// Adds a row of `count` triangular points from the path's current point to `end`, each `depth` high (negative points down).
+    private static func teeth(_ p: CGMutablePath, to end: CGPoint, count: Int, depth: Double) {
+        let start = p.currentPoint
+        for i in 0..<count {
+            let t0 = Double(i) / Double(count), t1 = Double(i + 1) / Double(count), tm = (t0 + t1) / 2
+            func at(_ t: Double) -> CGPoint { CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t) }
+            p.addLine(to: CGPoint(x: at(tm).x, y: at(tm).y + depth))
+            p.addLine(to: at(t1))
+        }
+    }
+
+    /// Draws a picture `width` tape heights wide into a large transparent image.
+    private static func draw(width: Double, _ body: (CGContext) -> Void) -> CGImage? {
+        let s = 256.0
+        guard let ctx = CGContext(data: nil, width: Int(width * s), height: Int(s), bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.scaleBy(x: s, y: s)
+        ctx.setFillColor(gray: 0, alpha: 1)
+        body(ctx)
+        return ctx.makeImage()
     }
 }

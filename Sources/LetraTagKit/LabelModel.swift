@@ -35,7 +35,7 @@ public enum HAlign: String, Codable, CaseIterable, Identifiable, Sendable {
 }
 
 public enum FrameStyle: String, Codable, CaseIterable, Identifiable, Sendable {
-    case none, box, rounded, double, dashed, brackets, pill, pointed, edged, train, hearts, flowers, lizard
+    case none, box, rounded, double, dashed, brackets, pill, pointed, edged, train, hearts, flowers, alligator
     public var id: String { rawValue }
     public var title: String {
         switch self {
@@ -51,21 +51,32 @@ public enum FrameStyle: String, Codable, CaseIterable, Identifiable, Sendable {
         case .train: "Train"
         case .hearts: "Sweet Hearts"
         case .flowers: "Flowers"
-        case .lizard: "Lizard"
+        case .alligator: "Alligator"
         }
     }
 
-    /// The SF Symbols at each end of a picture frame, or nil for a frame drawn only with lines.
+    /// The pictures at each end of a picture frame, or nil for a frame drawn only with lines.
     /// `mirrorEnd` turns the end picture to face outward.
-    public var pictureSymbols: (start: String, end: String, mirrorEnd: Bool)? {
+    public var endPictures: (start: FramePicture, end: FramePicture, mirrorEnd: Bool)? {
         switch self {
-        case .train: ("train.side.rear.car", "train.side.front.car", false)   // travelling the way the text reads
-        case .hearts: ("heart.fill", "heart.fill", false)
-        case .flowers: ("camera.macro", "camera.macro", false)   // Apple's macro-mode icon is a tulip
-        case .lizard: ("lizard.fill", "lizard.fill", true)
+        case .train: (.symbol("train.side.rear.car"), .symbol("train.side.front.car"), false)   // travelling the way the text reads
+        case .hearts: (.symbol("heart.fill"), .symbol("heart.fill"), false)
+        case .flowers: (.symbol("camera.macro"), .symbol("camera.macro"), false)   // Apple's macro-mode icon is a tulip
+        case .alligator: (.alligatorHead, .alligatorTail, false)
         default: nil
         }
     }
+}
+
+/// A picture at one end of a picture frame.
+public enum FramePicture: Hashable, Sendable {
+    /// An SF Symbol, a little shorter than the tape so it sits between the frame's lines.
+    case symbol(String)
+    /// TapeLabel's own drawings, the full height of the tape: the frame's lines are the alligator's back and belly.
+    case alligatorHead, alligatorTail
+
+    /// Whether the picture spans the full tape, joining the frame's lines.
+    public var fillsTape: Bool { if case .symbol = self { false } else { true } }
 }
 
 public enum TapeColor: String, Codable, CaseIterable, Identifiable, Sendable {
