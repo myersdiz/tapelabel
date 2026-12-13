@@ -71,7 +71,7 @@ public enum LabelRenderer {
         let frameInset: Double = switch design.frame {
         case .none: 0
         case .double: 5
-        case .pill: 3
+        case .monorail: 4   // clear of the beam
         default: 3
         }
         let contentH = H - 2 * frameInset
@@ -457,6 +457,7 @@ public enum LabelRenderer {
             case .alligatorTail: FrameArt.alligatorTail()
             case .steamEngine: FrameArt.steamEngine()
             case .caboose: FrameArt.caboose()
+            case .monorailCab: FrameArt.monorailCab()
             }
         }
     }
@@ -514,20 +515,25 @@ public enum LabelRenderer {
             ctx.move(to: CGPoint(x: inner.minX + t, y: inner.maxY)); ctx.addLine(to: CGPoint(x: inner.maxX - t, y: inner.maxY))
             ctx.move(to: CGPoint(x: inner.minX + t, y: inner.minY)); ctx.addLine(to: CGPoint(x: inner.maxX - t, y: inner.minY))
             ctx.strokePath()
-        case .train, .hearts, .flowers, .alligator:
-            // Lines along the top and bottom from one picture to the other.
+        case .train, .monorail, .hearts, .flowers, .alligator:
             guard let p = pictures else { break }
-            if style.hasTopLine {
+            switch style.track {
+            case nil:
+                // Lines along the top and bottom from one picture to the other.
                 ctx.move(to: CGPoint(x: r.minX + p.startWidth, y: inner.maxY))
                 ctx.addLine(to: CGPoint(x: r.maxX - p.endWidth, y: inner.maxY))
                 ctx.move(to: CGPoint(x: r.minX + p.startWidth, y: inner.minY))
                 ctx.addLine(to: CGPoint(x: r.maxX - p.endWidth, y: inner.minY))
-            } else {
-                // A track, under the pictures as well.
+                ctx.strokePath()
+            case .rail:
+                // A rail under the pictures as well.
                 ctx.move(to: CGPoint(x: r.minX, y: inner.minY))
                 ctx.addLine(to: CGPoint(x: r.maxX, y: inner.minY))
+                ctx.strokePath()
+            case .beam?:
+                ctx.setFillColor(gray: 0, alpha: 1)
+                ctx.fill(CGRect(x: r.minX, y: r.minY, width: r.width, height: r.height * FrameTrack.beam.thickness))
             }
-            ctx.strokePath()
             ctx.interpolationQuality = .high
             ctx.draw(p.start, in: CGRect(x: r.minX, y: r.midY - p.startHeight / 2, width: p.startWidth, height: p.startHeight))
             let end = CGRect(x: r.maxX - p.endWidth, y: r.midY - p.endHeight / 2, width: p.endWidth, height: p.endHeight)
@@ -653,6 +659,42 @@ enum FrameArt {
             ctx.setBlendMode(.normal)
             wheel(ctx, x: 0.38, radius: 0.13)
             wheel(ctx, x: 1.12, radius: 0.13)
+        }
+    }
+
+    /// A streamlined monorail cab facing left: a sloping nose with a wide windshield, a stripe along its side,
+    /// round-cornered windows and a skirt that wraps the beam it rides on (the frame's beam).
+    static func monorailCab() -> CGImage? {
+        draw(width: 1.8) { ctx in
+            let body = CGMutablePath()
+            body.move(to: CGPoint(x: 1.8, y: 0.88))
+            body.addLine(to: CGPoint(x: 0.75, y: 0.88))
+            body.addQuadCurve(to: CGPoint(x: 0.02, y: 0.34), control: CGPoint(x: 0.12, y: 0.86))   // the sloping nose
+            body.addQuadCurve(to: CGPoint(x: 0.34, y: 0.06), control: CGPoint(x: 0, y: 0.08))
+            body.addLine(to: CGPoint(x: 1.8, y: 0.06))
+            body.closeSubpath()
+            ctx.addPath(body)
+            ctx.fillPath()
+            ctx.fill(CGRect(x: 1.0, y: 0.86, width: 0.55, height: 0.1))                             // roof unit
+            ctx.setBlendMode(.clear)
+            // The windshield follows the nose.
+            let windshield = CGMutablePath()
+            windshield.move(to: CGPoint(x: 0.74, y: 0.8))
+            windshield.addLine(to: CGPoint(x: 0.92, y: 0.8))
+            windshield.addLine(to: CGPoint(x: 0.82, y: 0.52))
+            windshield.addLine(to: CGPoint(x: 0.16, y: 0.52))
+            windshield.addQuadCurve(to: CGPoint(x: 0.74, y: 0.8), control: CGPoint(x: 0.3, y: 0.8))
+            ctx.addPath(windshield)
+            ctx.fillPath()
+            // Passenger windows, then a stripe from the nose along the side.
+            for x in [1.08, 1.42] {
+                ctx.addPath(CGPath(roundedRect: CGRect(x: x, y: 0.52, width: 0.24, height: 0.28), cornerWidth: 0.06, cornerHeight: 0.06, transform: nil))
+            }
+            ctx.fillPath()
+            ctx.fill(CGRect(x: 0.12, y: 0.36, width: 1.68, height: 0.06))
+            // The gap between the skirt and the beam it wraps.
+            ctx.fill(CGRect(x: 0.3, y: 0.15, width: 1.5, height: 0.04))
+            ctx.setBlendMode(.normal)
         }
     }
 

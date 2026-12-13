@@ -14,7 +14,7 @@ final class FrameStyleTests: XCTestCase {
     }
 
     func testNewStylesRenderCleanly() {
-        for style in [FrameStyle.pointed, .edged, .train, .hearts, .flowers, .alligator] {
+        for style in [FrameStyle.pointed, .edged, .train, .monorail, .hearts, .flowers, .alligator] {
             let result = render(style)
             XCTAssertTrue(result.warnings.isEmpty, "\(style): \(result.warnings)")
             XCTAssertNotEqual(result.bitmap, render(.none).bitmap, "\(style) should draw something")
@@ -89,6 +89,31 @@ final class FrameStyleTests: XCTestCase {
         let span = inkSpan(b)
         let row = (span.lowerBound..<(span.lowerBound + 100)).map { b[$0, b.height - 3] }
         XCTAssertGreaterThanOrEqual(zip(row, [false] + row).filter { $0 && !$1 }.count, 3)
+    }
+
+    // MARK: Monorail
+
+    func testMonorailHasACabAtEachEndFacingOutward() {
+        // The same cab at both ends, the end one a mirror image.
+        let b = render(.monorail).bitmap
+        let span = inkSpan(b)
+        var start: [Bool] = [], end: [Bool] = []
+        for row in 0..<(b.height - 4) {
+            for i in 0..<40 { start.append(b[span.lowerBound + i, row]); end.append(b[span.upperBound - i, row]) }
+        }
+        let differing = zip(start, end).filter { $0 != $1 }.count
+        XCTAssertGreaterThan(start.filter { $0 }.count, 200, "a cab should be drawn")
+        XCTAssertLessThan(differing, start.count / 20, "the end cab should mirror the start cab")
+    }
+
+    func testMonorailRidesABeamAlongTheBottom() {
+        let b = render(.monorail).bitmap
+        let span = inkSpan(b)
+        // A beam several rows thick under the whole label, and no line along the top.
+        for row in (b.height - 3)..<b.height {
+            XCTAssertTrue(span.allSatisfy { b[$0, row] }, "row \(row) of the beam has a gap")
+        }
+        XCTAssertFalse(b[(span.lowerBound + span.upperBound) / 2, 0])
     }
 
     // MARK: Alligator

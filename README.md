@@ -20,7 +20,7 @@ A native macOS app for the **DYMO LetraTag 200B** Bluetooth label maker, built w
 
 Any element can be printed white-on-black.
 
-**Whole-label options:** fit-to-content or fixed length, content alignment, margins, element spacing, frames (box, rounded, double, dashed, brackets, pill, pointed, edged, and train, sweet hearts, flowers or alligator pictures at each end), white-on-black, mirror.
+**Whole-label options:** fit-to-content or fixed length, content alignment, margins, element spacing, frames (box, rounded, double, dashed, brackets, pill, pointed, edged, and train, monorail, sweet hearts, flowers or alligator pictures at each end), white-on-black, mirror.
 
 **Also:**
 - a live, true-to-scale preview on your tape color, with warnings for overflow and QR codes that are too dense; click an element in the preview to select it, and drag elements in the strip below to reorder them
