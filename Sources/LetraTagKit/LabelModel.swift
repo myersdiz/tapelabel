@@ -35,7 +35,7 @@ public enum HAlign: String, Codable, CaseIterable, Identifiable, Sendable {
 }
 
 public enum FrameStyle: String, Codable, CaseIterable, Identifiable, Sendable {
-    case none, box, rounded, double, dashed, brackets, pill
+    case none, box, rounded, double, dashed, brackets, pill, pointed, edged, train, monorail, hearts, flowers, alligator
     public var id: String { rawValue }
     public var title: String {
         switch self {
@@ -46,8 +46,61 @@ public enum FrameStyle: String, Codable, CaseIterable, Identifiable, Sendable {
         case .dashed: "Dashed"
         case .brackets: "Brackets"
         case .pill: "Pill"
+        case .pointed: "Pointed"
+        case .edged: "Edged"
+        case .train: "Train"
+        case .monorail: "Monorail"
+        case .hearts: "Sweet Hearts"
+        case .flowers: "Flowers"
+        case .alligator: "Alligator"
         }
     }
+
+    /// The pictures at each end of a picture frame, or nil for a frame drawn only with lines.
+    /// `mirrorEnd` turns the end picture to face outward.
+    public var endPictures: (start: FramePicture, end: FramePicture, mirrorEnd: Bool)? {
+        switch self {
+        case .train: (.steamEngine, .caboose, false)
+        case .monorail: (.monorailCab, .monorailCab, true)   // a driver's cab at each end
+        case .hearts: (.symbol("heart.fill"), .symbol("heart.fill"), false)
+        case .flowers: (.symbol("camera.macro"), .symbol("camera.macro"), false)   // Apple's macro-mode icon is a tulip
+        case .alligator: (.alligatorHead, .alligatorTail, false)
+        default: nil
+        }
+    }
+
+    /// What a picture frame runs along the bottom instead of lines along the top and bottom, if anything.
+    public var track: FrameTrack? {
+        switch self {
+        case .train: .rail
+        case .monorail: .beam
+        default: nil
+        }
+    }
+}
+
+/// What a train-like frame runs on, along the bottom of the tape and under its pictures.
+public enum FrameTrack: Sendable {
+    /// A thin rail: the frame's bottom line.
+    case rail
+    /// A concrete beam a few rows thick.
+    case beam
+
+    /// The track's thickness, as a share of the tape's height.
+    public var thickness: Double { self == .rail ? 0 : 0.12 }
+}
+
+/// A picture at one end of a picture frame.
+public enum FramePicture: Hashable, Sendable {
+    /// An SF Symbol, a little shorter than the tape so it sits between the frame's lines.
+    case symbol(String)
+    /// TapeLabel's own drawings, the full height of the tape. The frame's lines are the alligator's back and belly.
+    case alligatorHead, alligatorTail
+    /// TapeLabel's own drawings, the full height of the tape, on the frame's track.
+    case steamEngine, caboose, monorailCab
+
+    /// Whether the picture spans the full tape, joining the frame's lines.
+    public var fillsTape: Bool { if case .symbol = self { false } else { true } }
 }
 
 public enum TapeColor: String, Codable, CaseIterable, Identifiable, Sendable {

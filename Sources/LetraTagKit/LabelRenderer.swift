@@ -71,7 +71,7 @@ public enum LabelRenderer {
         let frameInset: Double = switch design.frame {
         case .none: 0
         case .double: 5
-        case .pill: 3
+        case .monorail: 4   // clear of the beam
         default: 3
         }
         let contentH = H - 2 * frameInset
@@ -87,15 +87,28 @@ public enum LabelRenderer {
         let spacing = mm(design.segmentSpacingMM)
         let contentW = placed.reduce(0) { $0 + $1.width } + spacing * Double(max(0, placed.count - 1))
         let margin = mm(design.marginMM)
-        let hInset = design.frame == .none ? 0 : frameInset + (design.frame == .pill ? contentH / 2 : 2)
+        let pictures = FramePictures(design.frame, tapeHeight: H)
+        if design.frame.endPictures != nil && pictures == nil {
+            warnings.append("This Mac doesn’t have the pictures for the \(design.frame.title) frame, so it prints as lines only.")
+        }
+        // Room between each end of the frame and the content.
+        let hInset: Double = switch design.frame {
+        case .none: 0
+        case .pill: frameInset + contentH / 2
+        case .pointed: pointDepth(H) + 2
+        case .edged: edgeDepth + 4   // more than the others, or the zigzag's points touch the first letter
+        default: frameInset + 2
+        }
+        // Room at the start and at the end. Pictures differ in width, so each end gets its own.
+        let insets = pictures.map { (start: $0.startWidth + 6, end: $0.endWidth + 6) } ?? (start: hInset, end: hInset)
 
         var total: Double
         switch design.lengthMode {
         case .auto:
-            total = contentW + 2 * hInset + 2 * margin
+            total = contentW + insets.start + insets.end + 2 * margin
         case .fixed:
             total = mm(design.fixedLengthMM)
-            if contentW + 2 * hInset + 2 * margin > total + 0.5 {
+            if contentW + insets.start + insets.end + 2 * margin > total + 0.5 {
                 warnings.append("Content is longer than the fixed label length and will be cut off.")
             }
         }
@@ -121,11 +134,11 @@ public enum LabelRenderer {
 
         // Frame
         let frameRect = CGRect(x: margin, y: 0, width: total - 2 * margin, height: H)
-        drawFrame(design.frame, in: frameRect, ctx: ctx)
+        drawFrame(design.frame, in: frameRect, pictures: pictures, ctx: ctx)
 
         // Content start x
-        let innerX = frameRect.minX + hInset
-        let innerW = frameRect.width - 2 * hInset
+        let innerX = frameRect.minX + insets.start
+        let innerW = frameRect.width - insets.start - insets.end
         var x: Double = switch design.contentAlignment {
         case .leading: innerX
         case .center: innerX + (innerW - contentW) / 2
@@ -241,13 +254,7 @@ public enum LabelRenderer {
             }
 
         case .symbol:
-            // Rasterize large, then let CoreGraphics scale down (NSImage symbol drawing is unreliable in offscreen contexts).
-            // Monochrome keeps cut-outs (the check in "checkmark.circle.fill") transparent, so they print as blank tape.
-            // A palette colour would paint every layer, cut-outs included, black.
-            let config = NSImage.SymbolConfiguration(pointSize: 128, weight: seg.bold ? .bold : .regular)
-                .applying(.preferringMonochrome())
-            guard let img = NSImage(systemSymbolName: seg.symbolName, accessibilityDescription: nil)?.withSymbolConfiguration(config),
-                  let cg = rasterize(img, inBlack: true) else {
+            guard let cg = symbolImage(seg.symbolName, bold: seg.bold) else {
                 warnings.append("Unknown symbol “\(seg.symbolName)”.")
                 return nil
             }
@@ -393,6 +400,17 @@ public enum LabelRenderer {
         return ctx.makeImage()
     }
 
+    /// An SF Symbol drawn in black on a transparent background, large enough to scale down cleanly.
+    private static func symbolImage(_ name: String, bold: Bool = false) -> CGImage? {
+        // Rasterize large, then let CoreGraphics scale down (NSImage symbol drawing is unreliable in offscreen contexts).
+        // Monochrome keeps cut-outs (the check in "checkmark.circle.fill") transparent, so they print as blank tape.
+        // A palette colour would paint every layer, cut-outs included, black.
+        let config = NSImage.SymbolConfiguration(pointSize: 128, weight: bold ? .bold : .regular)
+            .applying(.preferringMonochrome())
+        return NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config)
+            .flatMap { rasterize($0, inBlack: true) }
+    }
+
     private static func ciImage(_ image: CIImage?) -> CGImage? {
         guard let image else { return nil }
         return CIContext(options: [.useSoftwareRenderer: true]).createCGImage(image, from: image.extent)
@@ -400,7 +418,51 @@ public enum LabelRenderer {
 
     // MARK: - Frames
 
-    private static func drawFrame(_ style: FrameStyle, in r: CGRect, ctx: CGContext) {
+    /// How far the ends of a Pointed frame reach out beside the content, for a tape `height` head rows tall.
+    private static func pointDepth(_ height: Double) -> Double { (height * 0.3).rounded() }
+
+    /// How deep the zigzag at the ends of an Edged frame is, in head rows.
+    private static let edgeDepth = 4.0
+
+    /// How many points the zigzag at each end of an Edged frame has.
+    private static let edgeTeeth = 4
+
+    /// The pictures at the ends of a picture frame, drawn ready to scale onto the tape.
+    private struct FramePictures {
+        var start: CGImage
+        var end: CGImage
+        /// Whether the end picture is turned to face the other way, as a mirror image of the start.
+        var mirrorEnd: Bool
+        var startHeight: Double
+        var endHeight: Double
+        var startWidth: Double { Double(start.width) / Double(start.height) * startHeight }
+        var endWidth: Double { Double(end.width) / Double(end.height) * endHeight }
+
+        /// Nil for a frame without pictures, or if this Mac lacks the symbols.
+        init?(_ style: FrameStyle, tapeHeight: Double) {
+            guard let pictures = style.endPictures,
+                  let start = Self.image(pictures.start), let end = Self.image(pictures.end) else { return nil }
+            self.start = start
+            self.end = end
+            mirrorEnd = pictures.mirrorEnd
+            // Symbols stop a row short of the tape at top and bottom, so they sit between the frame's lines.
+            startHeight = pictures.start.fillsTape ? tapeHeight : tapeHeight - 2
+            endHeight = pictures.end.fillsTape ? tapeHeight : tapeHeight - 2
+        }
+
+        private static func image(_ picture: FramePicture) -> CGImage? {
+            switch picture {
+            case .symbol(let name): symbolImage(name)
+            case .alligatorHead: FrameArt.alligatorHead()
+            case .alligatorTail: FrameArt.alligatorTail()
+            case .steamEngine: FrameArt.steamEngine()
+            case .caboose: FrameArt.caboose()
+            case .monorailCab: FrameArt.monorailCab()
+            }
+        }
+    }
+
+    private static func drawFrame(_ style: FrameStyle, in r: CGRect, pictures: FramePictures?, ctx: CGContext) {
         guard style != .none else { return }
         ctx.saveGState()
         ctx.setStrokeColor(gray: 0, alpha: 1)
@@ -430,6 +492,56 @@ public enum LabelRenderer {
                 ctx.addLine(to: CGPoint(x: x + t * dir, y: inner.minY))
             }
             ctx.strokePath()
+        case .pointed:
+            let d = pointDepth(r.height)   // as in the layout, so the content keeps clear of the points
+            ctx.move(to: CGPoint(x: inner.minX + d, y: inner.maxY))
+            ctx.addLine(to: CGPoint(x: inner.maxX - d, y: inner.maxY))
+            ctx.addLine(to: CGPoint(x: inner.maxX, y: inner.midY))
+            ctx.addLine(to: CGPoint(x: inner.maxX - d, y: inner.minY))
+            ctx.addLine(to: CGPoint(x: inner.minX + d, y: inner.minY))
+            ctx.addLine(to: CGPoint(x: inner.minX, y: inner.midY))
+            ctx.closePath()
+            ctx.strokePath()
+        case .edged:
+            // Lines along the top and bottom, joined at each end by a zigzag.
+            let t = edgeDepth, teeth = edgeTeeth
+            for (x, dir) in [(inner.minX, 1.0), (inner.maxX, -1.0)] {
+                ctx.move(to: CGPoint(x: x + t * dir, y: inner.maxY))
+                for i in 1...(2 * teeth) {
+                    let y = inner.maxY - inner.height * Double(i) / Double(2 * teeth)
+                    ctx.addLine(to: CGPoint(x: i.isMultiple(of: 2) ? x + t * dir : x, y: y))
+                }
+            }
+            ctx.move(to: CGPoint(x: inner.minX + t, y: inner.maxY)); ctx.addLine(to: CGPoint(x: inner.maxX - t, y: inner.maxY))
+            ctx.move(to: CGPoint(x: inner.minX + t, y: inner.minY)); ctx.addLine(to: CGPoint(x: inner.maxX - t, y: inner.minY))
+            ctx.strokePath()
+        case .train, .monorail, .hearts, .flowers, .alligator:
+            guard let p = pictures else { break }
+            switch style.track {
+            case nil:
+                // Lines along the top and bottom from one picture to the other.
+                ctx.move(to: CGPoint(x: r.minX + p.startWidth, y: inner.maxY))
+                ctx.addLine(to: CGPoint(x: r.maxX - p.endWidth, y: inner.maxY))
+                ctx.move(to: CGPoint(x: r.minX + p.startWidth, y: inner.minY))
+                ctx.addLine(to: CGPoint(x: r.maxX - p.endWidth, y: inner.minY))
+                ctx.strokePath()
+            case .rail:
+                // A rail under the pictures as well.
+                ctx.move(to: CGPoint(x: r.minX, y: inner.minY))
+                ctx.addLine(to: CGPoint(x: r.maxX, y: inner.minY))
+                ctx.strokePath()
+            case .beam?:
+                ctx.setFillColor(gray: 0, alpha: 1)
+                ctx.fill(CGRect(x: r.minX, y: r.minY, width: r.width, height: r.height * FrameTrack.beam.thickness))
+            }
+            ctx.interpolationQuality = .high
+            ctx.draw(p.start, in: CGRect(x: r.minX, y: r.midY - p.startHeight / 2, width: p.startWidth, height: p.startHeight))
+            let end = CGRect(x: r.maxX - p.endWidth, y: r.midY - p.endHeight / 2, width: p.endWidth, height: p.endHeight)
+            if p.mirrorEnd {
+                ctx.translateBy(x: end.maxX + end.minX, y: 0)
+                ctx.scaleBy(x: -1, y: 1)
+            }
+            ctx.draw(p.end, in: end)
         }
         ctx.restoreGState()
     }
@@ -442,5 +554,180 @@ public extension LabelRenderer {
         d.marginMM = 2
         d.frame = .box
         return render(d, settings: settings).bitmap
+    }
+}
+
+/// TapeLabel's own pictures for the Alligator and Train frames, drawn as shapes so they scale to any tape.
+/// Coordinates are in tape heights, y up.
+enum FrameArt {
+    /// The alligator's head, facing left with its jaws open. Its back and belly meet the frame's lines on the right.
+    static func alligatorHead() -> CGImage? {
+        draw(width: 1.5) { ctx in
+            let p = CGMutablePath()
+            p.move(to: CGPoint(x: 1.5, y: 1))
+            p.addLine(to: CGPoint(x: 1.1, y: 1))
+            p.addQuadCurve(to: CGPoint(x: 0.25, y: 0.84), control: CGPoint(x: 0.7, y: 0.99))   // skull to snout
+            p.addQuadCurve(to: CGPoint(x: 0.02, y: 0.76), control: CGPoint(x: 0.08, y: 0.92))  // nostril bump
+            p.addQuadCurve(to: CGPoint(x: 0.1, y: 0.62), control: CGPoint(x: 0, y: 0.64))
+            teeth(p, to: CGPoint(x: 1.05, y: 0.58), count: 6, depth: -0.08)                    // upper teeth point down
+            p.addLine(to: CGPoint(x: 1.22, y: 0.45))                                           // the hinge of the jaw
+            p.addLine(to: CGPoint(x: 1.05, y: 0.32))
+            teeth(p, to: CGPoint(x: 0.25, y: 0.28), count: 5, depth: 0.08)                     // lower teeth point up
+            p.addQuadCurve(to: CGPoint(x: 0.35, y: 0.06), control: CGPoint(x: 0.14, y: 0.2))   // chin
+            p.addQuadCurve(to: CGPoint(x: 1.0, y: 0), control: CGPoint(x: 0.55, y: 0))
+            p.addLine(to: CGPoint(x: 1.5, y: 0))
+            // The back of the head curves in, so only the back and belly join the frame's lines.
+            p.addLine(to: CGPoint(x: 1.5, y: 0.06))
+            p.addQuadCurve(to: CGPoint(x: 1.5, y: 0.94), control: CGPoint(x: 1.05, y: 0.5))
+            p.closeSubpath()
+            ctx.addPath(p)
+            ctx.fillPath()
+            // The eye: a hole with a pupil in it.
+            ctx.setBlendMode(.clear)
+            ctx.fillEllipse(in: CGRect(x: 0.9, y: 0.7, width: 0.22, height: 0.22))
+            ctx.setBlendMode(.normal)
+            ctx.fillEllipse(in: CGRect(x: 0.98, y: 0.76, width: 0.1, height: 0.1))
+        }
+    }
+
+    /// The alligator's tail, tapering to a point on the right with a ridge of spikes along its top.
+    static func alligatorTail() -> CGImage? {
+        draw(width: 1.8) { ctx in
+            let p = CGMutablePath()
+            p.move(to: CGPoint(x: 0, y: 1))
+            p.addLine(to: CGPoint(x: 0.1, y: 0.88))
+            teeth(p, to: CGPoint(x: 1.5, y: 0.62), count: 6, depth: 0.1)                       // the ridge
+            p.addQuadCurve(to: CGPoint(x: 1.8, y: 0.56), control: CGPoint(x: 1.68, y: 0.62))   // the tip
+            p.addQuadCurve(to: CGPoint(x: 0.6, y: 0.26), control: CGPoint(x: 1.3, y: 0.36))
+            p.addQuadCurve(to: CGPoint(x: 0, y: 0), control: CGPoint(x: 0.22, y: 0.1))
+            // The start of the tail curves in, so only the back and belly join the frame's lines.
+            p.addLine(to: CGPoint(x: 0, y: 0.06))
+            p.addQuadCurve(to: CGPoint(x: 0, y: 0.94), control: CGPoint(x: 0.4, y: 0.5))
+            p.closeSubpath()
+            ctx.addPath(p)
+            ctx.fillPath()
+        }
+    }
+
+    /// A steam engine facing left: cowcatcher, smokestack, boiler, cab and wheels, standing on the track (the frame's bottom line).
+    static func steamEngine() -> CGImage? {
+        draw(width: 1.9) { ctx in
+            // Cowcatcher, then the boiler with its smokestack and steam dome.
+            let front = CGMutablePath()
+            front.move(to: CGPoint(x: 0.04, y: 0.08))
+            front.addLine(to: CGPoint(x: 0.34, y: 0.08))
+            front.addLine(to: CGPoint(x: 0.34, y: 0.42))
+            front.closeSubpath()
+            ctx.addPath(front)
+            ctx.fillPath()
+            ctx.fill(CGRect(x: 0.3, y: 0.38, width: 1.05, height: 0.32))                          // boiler
+            ctx.fill(CGRect(x: 0.24, y: 0.42, width: 0.08, height: 0.24))                          // boiler front
+            let stack = CGMutablePath()
+            stack.move(to: CGPoint(x: 0.48, y: 0.7))
+            stack.addLine(to: CGPoint(x: 0.6, y: 0.7))
+            stack.addLine(to: CGPoint(x: 0.68, y: 0.97))
+            stack.addLine(to: CGPoint(x: 0.4, y: 0.97))
+            stack.closeSubpath()
+            ctx.addPath(stack)                                                                    // smokestack, flared at the top
+            ctx.fillPath()
+            ctx.fillEllipse(in: CGRect(x: 0.82, y: 0.62, width: 0.2, height: 0.18))               // steam dome
+            ctx.fill(CGRect(x: 0.1, y: 0.3, width: 1.78, height: 0.08))                           // running board
+            // The cab, with a window and an overhanging roof.
+            ctx.fill(CGRect(x: 1.35, y: 0.38, width: 0.53, height: 0.54))
+            ctx.fill(CGRect(x: 1.28, y: 0.9, width: 0.62, height: 0.1))
+            ctx.setBlendMode(.clear)
+            ctx.fill(CGRect(x: 1.48, y: 0.56, width: 0.26, height: 0.24))
+            ctx.setBlendMode(.normal)
+            // Wheels: a small leading wheel and two big drivers, joined by a rod.
+            wheel(ctx, x: 0.52, radius: 0.12)
+            wheel(ctx, x: 1.05, radius: 0.2)
+            wheel(ctx, x: 1.55, radius: 0.2)
+            ctx.fill(CGRect(x: 1.0, y: 0.19, width: 0.6, height: 0.06))
+        }
+    }
+
+    /// A caboose: a car with a cupola on its roof and a wheel at each end, standing on the track.
+    static func caboose() -> CGImage? {
+        draw(width: 1.5) { ctx in
+            ctx.fill(CGRect(x: 0, y: 0.2, width: 0.12, height: 0.06))                             // coupling
+            ctx.fill(CGRect(x: 0.1, y: 0.26, width: 1.3, height: 0.5))                            // body
+            ctx.fill(CGRect(x: 0.04, y: 0.74, width: 1.42, height: 0.07))                         // roof
+            ctx.fill(CGRect(x: 0.5, y: 0.8, width: 0.5, height: 0.14))                            // cupola
+            ctx.fill(CGRect(x: 0.45, y: 0.93, width: 0.6, height: 0.07))                          // cupola roof
+            ctx.setBlendMode(.clear)
+            for x in [0.25, 0.65, 1.05] { ctx.fill(CGRect(x: x, y: 0.44, width: 0.2, height: 0.2)) }   // windows
+            ctx.setBlendMode(.normal)
+            wheel(ctx, x: 0.38, radius: 0.13)
+            wheel(ctx, x: 1.12, radius: 0.13)
+        }
+    }
+
+    /// A streamlined monorail cab facing left: a sloping nose with a wide windshield, a stripe along its side,
+    /// round-cornered windows and a skirt that wraps the beam it rides on (the frame's beam).
+    static func monorailCab() -> CGImage? {
+        draw(width: 1.8) { ctx in
+            let body = CGMutablePath()
+            body.move(to: CGPoint(x: 1.8, y: 0.88))
+            body.addLine(to: CGPoint(x: 0.75, y: 0.88))
+            body.addQuadCurve(to: CGPoint(x: 0.02, y: 0.34), control: CGPoint(x: 0.12, y: 0.86))   // the sloping nose
+            body.addQuadCurve(to: CGPoint(x: 0.34, y: 0.06), control: CGPoint(x: 0, y: 0.08))
+            body.addLine(to: CGPoint(x: 1.8, y: 0.06))
+            body.closeSubpath()
+            ctx.addPath(body)
+            ctx.fillPath()
+            ctx.fill(CGRect(x: 1.0, y: 0.86, width: 0.55, height: 0.1))                             // roof unit
+            ctx.setBlendMode(.clear)
+            // The windshield follows the nose.
+            let windshield = CGMutablePath()
+            windshield.move(to: CGPoint(x: 0.74, y: 0.8))
+            windshield.addLine(to: CGPoint(x: 0.92, y: 0.8))
+            windshield.addLine(to: CGPoint(x: 0.82, y: 0.52))
+            windshield.addLine(to: CGPoint(x: 0.16, y: 0.52))
+            windshield.addQuadCurve(to: CGPoint(x: 0.74, y: 0.8), control: CGPoint(x: 0.3, y: 0.8))
+            ctx.addPath(windshield)
+            ctx.fillPath()
+            // Passenger windows, then a stripe from the nose along the side.
+            for x in [1.08, 1.42] {
+                ctx.addPath(CGPath(roundedRect: CGRect(x: x, y: 0.52, width: 0.24, height: 0.28), cornerWidth: 0.06, cornerHeight: 0.06, transform: nil))
+            }
+            ctx.fillPath()
+            ctx.fill(CGRect(x: 0.12, y: 0.36, width: 1.68, height: 0.06))
+            // The gap between the skirt and the beam it wraps.
+            ctx.fill(CGRect(x: 0.3, y: 0.15, width: 1.5, height: 0.04))
+            ctx.setBlendMode(.normal)
+        }
+    }
+
+    /// A wheel resting on the track: a black rim with a hole round its hub.
+    private static func wheel(_ ctx: CGContext, x: Double, radius r: Double) {
+        let c = CGPoint(x: x, y: 0.04 + r)
+        ctx.fillEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
+        ctx.setBlendMode(.clear)
+        ctx.fillEllipse(in: CGRect(x: c.x - r * 0.55, y: c.y - r * 0.55, width: r * 1.1, height: r * 1.1))
+        ctx.setBlendMode(.normal)
+        ctx.fillEllipse(in: CGRect(x: c.x - r * 0.2, y: c.y - r * 0.2, width: r * 0.4, height: r * 0.4))
+    }
+
+    /// Adds a row of `count` triangular points from the path's current point to `end`, each `depth` high (negative points down).
+    private static func teeth(_ p: CGMutablePath, to end: CGPoint, count: Int, depth: Double) {
+        let start = p.currentPoint
+        for i in 0..<count {
+            let t0 = Double(i) / Double(count), t1 = Double(i + 1) / Double(count), tm = (t0 + t1) / 2
+            func at(_ t: Double) -> CGPoint { CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t) }
+            p.addLine(to: CGPoint(x: at(tm).x, y: at(tm).y + depth))
+            p.addLine(to: at(t1))
+        }
+    }
+
+    /// Draws a picture `width` tape heights wide into a large transparent image.
+    private static func draw(width: Double, _ body: (CGContext) -> Void) -> CGImage? {
+        let s = 256.0
+        guard let ctx = CGContext(data: nil, width: Int(width * s), height: Int(s), bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.scaleBy(x: s, y: s)
+        ctx.setFillColor(gray: 0, alpha: 1)
+        body(ctx)
+        return ctx.makeImage()
     }
 }
