@@ -66,3 +66,41 @@ final class SymbolCatalogTests: XCTestCase {
         XCTAssertEqual(Set(SymbolCatalog.keywords.keys).subtracting(all), [])
     }
 }
+
+/// Friendly names for symbols, shown in place of SF Symbol names.
+final class SymbolNameTests: XCTestCase {
+    private var all: [String] { SymbolCatalog.categories.flatMap(\.symbols) }
+
+    func testEveryGridSymbolHasItsOwnFriendlyName() {
+        let names = all.map(SymbolCatalog.friendlyName)
+        for (symbol, name) in zip(all, names) {
+            XCTAssertNotEqual(name, symbol)
+            XCTAssertFalse(name.contains("."), "\(symbol) → \(name)")
+            XCTAssertEqual(name.first.map { $0.isUppercase }, true, "\(symbol) → \(name)")
+        }
+        XCTAssertEqual(Set(names).count, names.count, "two grid symbols share a name")
+    }
+
+    func testChosenNames() {
+        XCTAssertEqual(SymbolCatalog.friendlyName("figure.roll"), "Wheelchair")
+        XCTAssertEqual(SymbolCatalog.friendlyName("camera.macro"), "Flower")
+        XCTAssertEqual(SymbolCatalog.friendlyName("exclamationmark.triangle.fill"), "Warning")
+    }
+
+    func testOtherSymbolsGetATidiedName() {
+        XCTAssertEqual(SymbolCatalog.friendlyName("square.and.arrow.up.fill"), "Square and arrow up")
+        XCTAssertEqual(SymbolCatalog.friendlyName("bolt.horizontal"), "Bolt horizontal")
+        XCTAssertEqual(SymbolCatalog.friendlyName(""), "")
+    }
+
+    func testSearchMatchesFriendlyNames() {
+        XCTAssertTrue(SymbolCatalog.search("warning").flatMap(\.symbols).contains("exclamationmark.triangle.fill"))
+    }
+
+    func testElementsShowTheFriendlyName() {
+        XCTAssertEqual(Segment.symbol("figure.roll").displaySummary, "Wheelchair")
+        XCTAssertEqual(Segment.text("Hi").displaySummary, "Hi")
+        // Saved-label matching still uses the exact symbol.
+        XCTAssertEqual(Segment.symbol("figure.roll").summary, "figure.roll")
+    }
+}

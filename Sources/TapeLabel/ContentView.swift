@@ -255,7 +255,7 @@ struct SegmentStrip: View {
         let selected = model.selection == seg.id
         let targeted = dropTarget == seg.id
         let isDragged = dragging == seg.id
-        return Label(seg.summary.isEmpty ? seg.type.title : seg.summary, systemImage: seg.type == .symbol ? seg.symbolName : seg.type.systemImage)
+        return Label(seg.displaySummary.isEmpty ? seg.type.title : seg.displaySummary, systemImage: seg.type == .symbol ? seg.symbolName : seg.type.systemImage)
             .lineLimit(1)
             .frame(maxWidth: 160)
             .padding(.horizontal, 10).padding(.vertical, 6)

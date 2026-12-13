@@ -101,15 +101,152 @@ public enum SymbolCatalog {
         "tag.fill": "price label",
     ]
 
-    /// The categories with only the symbols whose name or everyday words contain `query`, or every symbol in a category
+    /// The categories with only the symbols whose SF Symbols name, friendly name or everyday words contain `query`, or every symbol in a category
     /// whose name does. A blank query returns every category. Categories left empty are dropped.
     public static func search(_ query: String) -> [Category] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return categories }
         return categories.compactMap { category in
             if category.name.lowercased().contains(q) { return category }
-            let matches = category.symbols.filter { ($0 + " " + (keywords[$0] ?? "")).lowercased().contains(q) }
+            let matches = category.symbols.filter {
+                [$0, friendlyName($0), keywords[$0] ?? ""].joined(separator: " ").lowercased().contains(q)
+            }
             return matches.isEmpty ? nil : Category(name: category.name, symbols: matches)
         }
     }
+}
+
+public extension SymbolCatalog {
+    /// A name to show people for an SF Symbol: a chosen one for symbols in the grid,
+    /// otherwise its SF Symbols name tidied ("square.and.arrow.up.fill" → "Square and arrow up").
+    static func friendlyName(_ symbol: String) -> String {
+        if let name = names[symbol] { return name }
+        let words = symbol.split(separator: ".").filter { $0 != "fill" }.joined(separator: " ")
+        return words.prefix(1).uppercased() + words.dropFirst()
+    }
+
+    /// The chosen names for the grid's symbols, by what they show on a label.
+    private static let names: [String: String] = [
+        "exclamationmark.triangle.fill": "Warning",
+        "xmark.octagon.fill": "Stop",
+        "minus.circle.fill": "No entry",
+        "info.circle.fill": "Information",
+        "checkmark.circle.fill": "Check in circle",
+        "checkmark": "Check mark",
+        "xmark": "Cross",
+        "wineglass.fill": "Fragile",
+        "flame.fill": "Flame",
+        "bolt.fill": "Lightning",
+        "arrow.3.trianglepath": "Recycle",
+        "flag.fill": "Flag",
+        "mappin": "Map pin",
+        "star.fill": "Star",
+        "heart.fill": "Heart",
+        "crown.fill": "Crown",
+        "arrow.up": "Up arrow",
+        "arrow.down": "Down arrow",
+        "arrow.left": "Left arrow",
+        "arrow.right": "Right arrow",
+        "arrow.up.arrow.down": "Up and down arrows",
+        "hand.point.up.fill": "Pointing up",
+        "hand.point.left.fill": "Pointing left",
+        "hand.point.right.fill": "Pointing right",
+        "person.fill": "Person",
+        "person.2.fill": "Two people",
+        "figure.child": "Child",
+        "figure.stand": "Man",
+        "figure.stand.dress": "Woman",
+        "figure.roll": "Wheelchair",
+        "hand.thumbsup.fill": "Thumbs up",
+        "hand.thumbsdown.fill": "Thumbs down",
+        "face.smiling": "Smiley",
+        "house.fill": "House",
+        "phone.fill": "Phone",
+        "envelope.fill": "Envelope",
+        "folder.fill": "Folder",
+        "doc.fill": "Document",
+        "doc.on.doc.fill": "Documents",
+        "cabinet.fill": "Filing cabinet",
+        "book.fill": "Book",
+        "paperclip": "Paper clip",
+        "pin.fill": "Pushpin",
+        "scissors": "Scissors",
+        "pencil": "Pencil",
+        "archivebox.fill": "Storage box",
+        "trash.fill": "Trash",
+        "key.fill": "Key",
+        "lock.fill": "Lock",
+        "calendar": "Calendar",
+        "clock.fill": "Clock",
+        "hourglass": "Hourglass",
+        "lightbulb.fill": "Light bulb",
+        "chart.xyaxis.line": "Chart",
+        "megaphone.fill": "Megaphone",
+        "trophy.fill": "Trophy",
+        "gift.fill": "Gift",
+        "birthday.cake.fill": "Birthday cake",
+        "cart.fill": "Shopping cart",
+        "tag.fill": "Tag",
+        "wifi": "Wi-Fi",
+        "cable.connector": "Cable",
+        "powerplug.fill": "Power plug",
+        "desktopcomputer": "Desktop computer",
+        "laptopcomputer": "Laptop",
+        "keyboard": "Keyboard",
+        "computermouse.fill": "Mouse",
+        "printer.fill": "Printer",
+        "tv.fill": "TV",
+        "camera.fill": "Camera",
+        "opticaldisc.fill": "CD",
+        "gamecontroller.fill": "Game controller",
+        "music.note": "Music note",
+        "movieclapper.fill": "Clapperboard",
+        "wrench.and.screwdriver.fill": "Tools",
+        "hammer.fill": "Hammer",
+        "screwdriver.fill": "Screwdriver",
+        "fork.knife": "Fork and knife",
+        "cup.and.saucer.fill": "Cup and saucer",
+        "mug.fill": "Mug",
+        "wineglass": "Wine glass",
+        "carrot.fill": "Carrot",
+        "pills.fill": "Pills",
+        "cross.case.fill": "First aid",
+        "sun.max.fill": "Sun",
+        "moon.fill": "Moon",
+        "cloud.fill": "Cloud",
+        "umbrella.fill": "Umbrella",
+        "snowflake": "Snowflake",
+        "drop.fill": "Water drop",
+        "leaf.fill": "Leaf",
+        "camera.macro": "Flower",
+        "car.fill": "Car",
+        "truck.box.fill": "Truck",
+        "train.side.front.car": "Train",
+        "motorcycle.fill": "Motorcycle",
+        "bicycle": "Bicycle",
+        "airplane": "Airplane",
+        "sailboat.fill": "Sailboat",
+        "globe": "Globe",
+        "football.fill": "Football",
+        "soccerball": "Soccer ball",
+        "baseball.fill": "Baseball",
+        "figure.golf": "Golf",
+        "figure.run": "Running",
+        "figure.hockey": "Hockey",
+        "figure.outdoor.cycle": "Cycling",
+        "pawprint.fill": "Paw print",
+        "cat.fill": "Cat",
+        "dog.fill": "Dog",
+        "fish.fill": "Fish",
+        "bird.fill": "Bird",
+        "hare.fill": "Rabbit",
+        "tortoise.fill": "Tortoise",
+        "ladybug.fill": "Ladybug",
+        "lizard.fill": "Lizard",
+    ]
+}
+
+public extension Segment {
+    /// What the Element shows, for people: like `summary`, but symbols by their friendly name.
+    var displaySummary: String { type == .symbol ? SymbolCatalog.friendlyName(symbolName) : summary }
 }

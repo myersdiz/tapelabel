@@ -189,10 +189,11 @@ struct SegmentEditor: View {
                                 .background(segment.symbolName == name ? Color.accentColor.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 5))
                         }
                         .buttonStyle(.plain)
-                        .help(name)
+                        .help(SymbolCatalog.friendlyName(name))
                     }
                 }
             }
+            LabeledContent("Selected", value: SymbolCatalog.friendlyName(segment.symbolName))
             TextField("SF Symbol name", text: $segment.symbolName)
             Text("Any SF Symbols name works. Browse them in Apple’s SF Symbols app.")
                 .font(.caption).foregroundStyle(.secondary)
