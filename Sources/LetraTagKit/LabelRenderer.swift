@@ -382,7 +382,7 @@ public enum LabelRenderer {
     }
 
     /// How far the shadow falls below and to the right of the letters, in head rows.
-    private static func shadowOffset(_ size: Double) -> Double { max(2, size * 0.14) }
+    private static func shadowOffset(_ size: Double) -> Double { max(3.5, size * 0.26) }
 
     /// The width of the outline round hollow letters, in head rows. It's centred on the letters' edges.
     private static func outlineWidth(_ size: Double) -> Double { max(1.2, size * 0.07) }
@@ -432,7 +432,7 @@ public enum LabelRenderer {
             let d = shadowOffset(size)
             draw(attr, rect.offsetBy(dx: d, dy: -d))
             // A white edge round the letters keeps the shadow from merging into them.
-            let gap = max(0.75, size * 0.035)
+            let gap = max(2, size * 0.11)
             draw(restyled([.foregroundColor: NSColor.white, .strokeColor: NSColor.white, .strokeWidth: percent(2 * gap)]), rect)
         }
         if seg.isOutline {
