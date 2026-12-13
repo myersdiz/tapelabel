@@ -14,7 +14,9 @@ struct LibrarySidebar: View {
 
     private func matches(_ d: LabelDesign) -> Bool {
         search.isEmpty || d.displayName.localizedCaseInsensitiveContains(search)
-            || d.segments.contains { $0.summary.localizedCaseInsensitiveContains(search) }
+            || d.segments.contains {
+                $0.displaySummary.localizedCaseInsensitiveContains(search) || $0.summary.localizedCaseInsensitiveContains(search)
+            }
     }
 
     var body: some View {
@@ -104,7 +106,7 @@ struct LibrarySidebar: View {
             VStack(alignment: .leading, spacing: 2) {
                 Label(d.displayName, systemImage: icon)
                     .fontWeight(model.design.id == d.id ? .semibold : .regular)
-                Text(d.segments.map(\.summary).joined(separator: " · "))
+                Text(d.segments.map(\.displaySummary).joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     .padding(.leading, 24)
             }

@@ -84,7 +84,7 @@ struct SegmentEditor: View {
                 Text("Press Return for a new line (up to 3 fit).").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button { NSApp.orderFrontCharacterPalette(nil) } label: { Image(systemName: "face.smiling") }
-                    .help("Emoji & Symbols")
+                    .help("Emoji & Symbols. Emoji print as dotted shading.")
             }
         }
     }
@@ -168,34 +168,32 @@ struct SegmentEditor: View {
 
     // MARK: Symbol
 
-    private static let symbols = [
-        "star.fill", "heart.fill", "bolt.fill", "exclamationmark.triangle.fill", "checkmark.circle.fill", "xmark.octagon.fill",
-        "house.fill", "phone.fill", "envelope.fill", "wifi", "cable.connector", "powerplug.fill",
-        "lightbulb.fill", "flame.fill", "snowflake", "leaf.fill", "drop.fill", "sun.max.fill",
-        "moon.fill", "cloud.fill", "gift.fill", "birthday.cake.fill", "cart.fill", "tag.fill",
-        "folder.fill", "doc.fill", "book.fill", "paperclip", "scissors", "pencil",
-        "wrench.and.screwdriver.fill", "hammer.fill", "key.fill", "lock.fill", "trash.fill", "archivebox.fill",
-        "fork.knife", "cup.and.saucer.fill", "carrot.fill", "pills.fill", "cross.case.fill", "pawprint.fill",
-        "music.note", "gamecontroller.fill", "tv.fill", "desktopcomputer", "printer.fill", "camera.fill",
-        "car.fill", "bicycle", "airplane", "globe", "mappin", "flag.fill",
-        "arrow.up", "arrow.down", "arrow.left", "arrow.right", "arrow.up.arrow.down", "recycle",
-        "person.fill", "person.2.fill", "figure.child", "hand.thumbsup.fill", "face.smiling", "crown.fill",
-    ]
+    @State private var symbolSearch = ""
 
     private var symbolContent: some View {
         VStack(alignment: .leading, spacing: 8) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 6), spacing: 4) {
-                ForEach(Self.symbols, id: \.self) { name in
-                    Button { segment.symbolName = name } label: {
-                        Image(systemName: name)
-                            .font(.title3)
-                            .frame(width: 32, height: 28)
-                            .background(segment.symbolName == name ? Color.accentColor.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 5))
+            TextField("Search symbols", text: $symbolSearch)
+                .textFieldStyle(.roundedBorder)
+            let found = SymbolCatalog.search(symbolSearch)
+            if found.isEmpty {
+                Text("No symbols match. Type any SF Symbol name below.").font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(found) { category in
+                Text(category.name).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 6), spacing: 4) {
+                    ForEach(category.symbols, id: \.self) { name in
+                        Button { segment.symbolName = name } label: {
+                            Image(systemName: name)
+                                .font(.title3)
+                                .frame(width: 32, height: 28)
+                                .background(segment.symbolName == name ? Color.accentColor.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 5))
+                        }
+                        .buttonStyle(.plain)
+                        .help(SymbolCatalog.friendlyName(name))
                     }
-                    .buttonStyle(.plain)
-                    .help(name)
                 }
             }
+            LabeledContent("Selected", value: SymbolCatalog.friendlyName(segment.symbolName))
             TextField("SF Symbol name", text: $segment.symbolName)
             Text("Any SF Symbols name works. Browse them in Apple’s SF Symbols app.")
                 .font(.caption).foregroundStyle(.secondary)
