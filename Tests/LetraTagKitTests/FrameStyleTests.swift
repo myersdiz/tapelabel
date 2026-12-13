@@ -69,6 +69,28 @@ final class FrameStyleTests: XCTestCase {
         XCTAssertNotEqual(start, end)
     }
 
+    // MARK: Train
+
+    func testTrainRunsOnATrackAlongTheBottomOnly() {
+        let b = render(.train).bitmap
+        let span = inkSpan(b)
+        // The track: one unbroken line under the engine, the text and the caboose.
+        let bottom = (0..<b.width).map { b[$0, b.height - 1] }
+        XCTAssertEqual(zip(bottom, [false] + bottom).filter { $0 && !$1 }.count, 1)
+        XCTAssertEqual(bottom.firstIndex(of: true), span.lowerBound)
+        XCTAssertEqual(bottom.lastIndex(of: true), span.upperBound)
+        // No line along the top between the engine and the caboose.
+        XCTAssertFalse(b[(span.lowerBound + span.upperBound) / 2, 0])
+    }
+
+    func testTrainHasWheelsOnTheTrack() {
+        // Just above the track, the engine's wheels leave gaps between them.
+        let b = render(.train).bitmap
+        let span = inkSpan(b)
+        let row = (span.lowerBound..<(span.lowerBound + 100)).map { b[$0, b.height - 3] }
+        XCTAssertGreaterThanOrEqual(zip(row, [false] + row).filter { $0 && !$1 }.count, 3)
+    }
+
     // MARK: Alligator
 
     /// The columns from the first ink to the last.

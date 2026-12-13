@@ -97,16 +97,18 @@ public enum LabelRenderer {
         case .pill: frameInset + contentH / 2
         case .pointed: pointDepth(H) + 2
         case .edged: edgeDepth + 4   // more than the others, or the zigzag's points touch the first letter
-        default: pictures.map { max($0.startWidth, $0.endWidth) + 2 } ?? frameInset + 2
+        default: frameInset + 2
         }
+        // Room at the start and at the end. Pictures differ in width, so each end gets its own.
+        let insets = pictures.map { (start: $0.startWidth + 6, end: $0.endWidth + 6) } ?? (start: hInset, end: hInset)
 
         var total: Double
         switch design.lengthMode {
         case .auto:
-            total = contentW + 2 * hInset + 2 * margin
+            total = contentW + insets.start + insets.end + 2 * margin
         case .fixed:
             total = mm(design.fixedLengthMM)
-            if contentW + 2 * hInset + 2 * margin > total + 0.5 {
+            if contentW + insets.start + insets.end + 2 * margin > total + 0.5 {
                 warnings.append("Content is longer than the fixed label length and will be cut off.")
             }
         }
@@ -135,8 +137,8 @@ public enum LabelRenderer {
         drawFrame(design.frame, in: frameRect, pictures: pictures, ctx: ctx)
 
         // Content start x
-        let innerX = frameRect.minX + hInset
-        let innerW = frameRect.width - 2 * hInset
+        let innerX = frameRect.minX + insets.start
+        let innerW = frameRect.width - insets.start - insets.end
         var x: Double = switch design.contentAlignment {
         case .leading: innerX
         case .center: innerX + (innerW - contentW) / 2
@@ -451,8 +453,10 @@ public enum LabelRenderer {
         private static func image(_ picture: FramePicture) -> CGImage? {
             switch picture {
             case .symbol(let name): symbolImage(name)
-            case .alligatorHead: AlligatorArt.head()
-            case .alligatorTail: AlligatorArt.tail()
+            case .alligatorHead: FrameArt.alligatorHead()
+            case .alligatorTail: FrameArt.alligatorTail()
+            case .steamEngine: FrameArt.steamEngine()
+            case .caboose: FrameArt.caboose()
             }
         }
     }
@@ -513,9 +517,15 @@ public enum LabelRenderer {
         case .train, .hearts, .flowers, .alligator:
             // Lines along the top and bottom from one picture to the other.
             guard let p = pictures else { break }
-            for y in [inner.maxY, inner.minY] {
-                ctx.move(to: CGPoint(x: r.minX + p.startWidth, y: y))
-                ctx.addLine(to: CGPoint(x: r.maxX - p.endWidth, y: y))
+            if style.hasTopLine {
+                ctx.move(to: CGPoint(x: r.minX + p.startWidth, y: inner.maxY))
+                ctx.addLine(to: CGPoint(x: r.maxX - p.endWidth, y: inner.maxY))
+                ctx.move(to: CGPoint(x: r.minX + p.startWidth, y: inner.minY))
+                ctx.addLine(to: CGPoint(x: r.maxX - p.endWidth, y: inner.minY))
+            } else {
+                // A track, under the pictures as well.
+                ctx.move(to: CGPoint(x: r.minX, y: inner.minY))
+                ctx.addLine(to: CGPoint(x: r.maxX, y: inner.minY))
             }
             ctx.strokePath()
             ctx.interpolationQuality = .high
@@ -541,11 +551,11 @@ public extension LabelRenderer {
     }
 }
 
-/// TapeLabel's own alligator for the Alligator frame, drawn as shapes so it scales to any tape.
-/// Coordinates are in tape heights, y up: the frame's top and bottom lines are its back and belly.
-enum AlligatorArt {
-    /// The head, facing left with its jaws open. Its back and belly meet the frame's lines on the right.
-    static func head() -> CGImage? {
+/// TapeLabel's own pictures for the Alligator and Train frames, drawn as shapes so they scale to any tape.
+/// Coordinates are in tape heights, y up.
+enum FrameArt {
+    /// The alligator's head, facing left with its jaws open. Its back and belly meet the frame's lines on the right.
+    static func alligatorHead() -> CGImage? {
         draw(width: 1.5) { ctx in
             let p = CGMutablePath()
             p.move(to: CGPoint(x: 1.5, y: 1))
@@ -574,8 +584,8 @@ enum AlligatorArt {
         }
     }
 
-    /// The tail, tapering to a point on the right with a ridge of spikes along its top.
-    static func tail() -> CGImage? {
+    /// The alligator's tail, tapering to a point on the right with a ridge of spikes along its top.
+    static func alligatorTail() -> CGImage? {
         draw(width: 1.8) { ctx in
             let p = CGMutablePath()
             p.move(to: CGPoint(x: 0, y: 1))
@@ -591,6 +601,69 @@ enum AlligatorArt {
             ctx.addPath(p)
             ctx.fillPath()
         }
+    }
+
+    /// A steam engine facing left: cowcatcher, smokestack, boiler, cab and wheels, standing on the track (the frame's bottom line).
+    static func steamEngine() -> CGImage? {
+        draw(width: 1.9) { ctx in
+            // Cowcatcher, then the boiler with its smokestack and steam dome.
+            let front = CGMutablePath()
+            front.move(to: CGPoint(x: 0.04, y: 0.08))
+            front.addLine(to: CGPoint(x: 0.34, y: 0.08))
+            front.addLine(to: CGPoint(x: 0.34, y: 0.42))
+            front.closeSubpath()
+            ctx.addPath(front)
+            ctx.fillPath()
+            ctx.fill(CGRect(x: 0.3, y: 0.38, width: 1.05, height: 0.32))                          // boiler
+            ctx.fill(CGRect(x: 0.24, y: 0.42, width: 0.08, height: 0.24))                          // boiler front
+            let stack = CGMutablePath()
+            stack.move(to: CGPoint(x: 0.48, y: 0.7))
+            stack.addLine(to: CGPoint(x: 0.6, y: 0.7))
+            stack.addLine(to: CGPoint(x: 0.68, y: 0.97))
+            stack.addLine(to: CGPoint(x: 0.4, y: 0.97))
+            stack.closeSubpath()
+            ctx.addPath(stack)                                                                    // smokestack, flared at the top
+            ctx.fillPath()
+            ctx.fillEllipse(in: CGRect(x: 0.82, y: 0.62, width: 0.2, height: 0.18))               // steam dome
+            ctx.fill(CGRect(x: 0.1, y: 0.3, width: 1.78, height: 0.08))                           // running board
+            // The cab, with a window and an overhanging roof.
+            ctx.fill(CGRect(x: 1.35, y: 0.38, width: 0.53, height: 0.54))
+            ctx.fill(CGRect(x: 1.28, y: 0.9, width: 0.62, height: 0.1))
+            ctx.setBlendMode(.clear)
+            ctx.fill(CGRect(x: 1.48, y: 0.56, width: 0.26, height: 0.24))
+            ctx.setBlendMode(.normal)
+            // Wheels: a small leading wheel and two big drivers, joined by a rod.
+            wheel(ctx, x: 0.52, radius: 0.12)
+            wheel(ctx, x: 1.05, radius: 0.2)
+            wheel(ctx, x: 1.55, radius: 0.2)
+            ctx.fill(CGRect(x: 1.0, y: 0.19, width: 0.6, height: 0.06))
+        }
+    }
+
+    /// A caboose: a car with a cupola on its roof and a wheel at each end, standing on the track.
+    static func caboose() -> CGImage? {
+        draw(width: 1.5) { ctx in
+            ctx.fill(CGRect(x: 0, y: 0.2, width: 0.12, height: 0.06))                             // coupling
+            ctx.fill(CGRect(x: 0.1, y: 0.26, width: 1.3, height: 0.5))                            // body
+            ctx.fill(CGRect(x: 0.04, y: 0.74, width: 1.42, height: 0.07))                         // roof
+            ctx.fill(CGRect(x: 0.5, y: 0.8, width: 0.5, height: 0.14))                            // cupola
+            ctx.fill(CGRect(x: 0.45, y: 0.93, width: 0.6, height: 0.07))                          // cupola roof
+            ctx.setBlendMode(.clear)
+            for x in [0.25, 0.65, 1.05] { ctx.fill(CGRect(x: x, y: 0.44, width: 0.2, height: 0.2)) }   // windows
+            ctx.setBlendMode(.normal)
+            wheel(ctx, x: 0.38, radius: 0.13)
+            wheel(ctx, x: 1.12, radius: 0.13)
+        }
+    }
+
+    /// A wheel resting on the track: a black rim with a hole round its hub.
+    private static func wheel(_ ctx: CGContext, x: Double, radius r: Double) {
+        let c = CGPoint(x: x, y: 0.04 + r)
+        ctx.fillEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
+        ctx.setBlendMode(.clear)
+        ctx.fillEllipse(in: CGRect(x: c.x - r * 0.55, y: c.y - r * 0.55, width: r * 1.1, height: r * 1.1))
+        ctx.setBlendMode(.normal)
+        ctx.fillEllipse(in: CGRect(x: c.x - r * 0.2, y: c.y - r * 0.2, width: r * 0.4, height: r * 0.4))
     }
 
     /// Adds a row of `count` triangular points from the path's current point to `end`, each `depth` high (negative points down).

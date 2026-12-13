@@ -59,21 +59,26 @@ public enum FrameStyle: String, Codable, CaseIterable, Identifiable, Sendable {
     /// `mirrorEnd` turns the end picture to face outward.
     public var endPictures: (start: FramePicture, end: FramePicture, mirrorEnd: Bool)? {
         switch self {
-        case .train: (.symbol("train.side.rear.car"), .symbol("train.side.front.car"), false)   // travelling the way the text reads
+        case .train: (.steamEngine, .caboose, false)
         case .hearts: (.symbol("heart.fill"), .symbol("heart.fill"), false)
         case .flowers: (.symbol("camera.macro"), .symbol("camera.macro"), false)   // Apple's macro-mode icon is a tulip
         case .alligator: (.alligatorHead, .alligatorTail, false)
         default: nil
         }
     }
+
+    /// Whether a picture frame has a line along the top. A train runs on a track along the bottom only.
+    public var hasTopLine: Bool { self != .train }
 }
 
 /// A picture at one end of a picture frame.
 public enum FramePicture: Hashable, Sendable {
     /// An SF Symbol, a little shorter than the tape so it sits between the frame's lines.
     case symbol(String)
-    /// TapeLabel's own drawings, the full height of the tape: the frame's lines are the alligator's back and belly.
+    /// TapeLabel's own drawings, the full height of the tape. The frame's lines are the alligator's back and belly.
     case alligatorHead, alligatorTail
+    /// TapeLabel's own drawings, the full height of the tape, on a track that is the frame's bottom line.
+    case steamEngine, caboose
 
     /// Whether the picture spans the full tape, joining the frame's lines.
     public var fillsTape: Bool { if case .symbol = self { false } else { true } }
