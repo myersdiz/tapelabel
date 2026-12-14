@@ -4,6 +4,8 @@ A native macOS app for the **DYMO LetraTag 200B** Bluetooth label maker, built w
 
 > Unofficial. Not affiliated with or endorsed by DYMO. DYMO and LetraTag are trademarks of their owners.
 
+![TapeLabel editing a Happy Birthday label with heart symbols and a pill frame](docs/images/editor.png)
+
 ## Features
 
 **Label elements**, placed left to right:
@@ -28,6 +30,12 @@ Any element can be printed white-on-black.
 - labels kept automatically in My Labels, Recently Printed, templates and search
 - reconnects to the last printer automatically
 - a connection log
+
+<p>
+  <img src="docs/images/qr-code.png" width="32%" alt="A Wi-Fi QR code label">
+  <img src="docs/images/white-on-black.png" width="32%" alt="A white-on-black warning label">
+  <img src="docs/images/yellow-tape.png" width="32%" alt="A bracketed label previewed on yellow tape">
+</p>
 
 ## Requirements
 
