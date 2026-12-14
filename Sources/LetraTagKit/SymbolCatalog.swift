@@ -54,7 +54,10 @@ public enum SymbolCatalog {
             "pawprint.fill", "cat.fill", "dog.fill", "fish.fill", "bird.fill", "hare.fill", "tortoise.fill",
             "ladybug.fill", "lizard.fill",
         ]),
-        Category(name: "Halloween", symbols: ["tapelabel.ghost", "tapelabel.jackolantern"]),
+        Category(name: "Halloween", symbols: [
+            "tapelabel.ghost", "tapelabel.jackolantern", "tapelabel.skull", "tapelabel.bat", "tapelabel.spider",
+            "tapelabel.witchhat", "tapelabel.tombstone", "tapelabel.candy",
+        ]),
     ]
 
     /// Everyday words for symbols whose SF Symbols name doesn't say what they show, as found in DYMO's table.
@@ -102,6 +105,12 @@ public enum SymbolCatalog {
         "tag.fill": "price label",
         "tapelabel.ghost": "boo halloween spooky spirit",
         "tapelabel.jackolantern": "pumpkin halloween spooky carved lantern",
+        "tapelabel.skull": "skeleton bones halloween spooky",
+        "tapelabel.bat": "vampire halloween spooky night flying",
+        "tapelabel.spider": "spider halloween spooky creepy",
+        "tapelabel.witchhat": "witch hat halloween spooky magic",
+        "tapelabel.tombstone": "grave gravestone headstone rip halloween spooky",
+        "tapelabel.candy": "candy sweet treat trick halloween",
     ]
 
     /// The categories with only the symbols whose SF Symbols name, friendly name or everyday words contain `query`, or every symbol in a category
@@ -248,13 +257,19 @@ public extension SymbolCatalog {
         "lizard.fill": "Lizard",
         "tapelabel.ghost": "Ghost",
         "tapelabel.jackolantern": "Jack-o'-lantern",
+        "tapelabel.skull": "Skull",
+        "tapelabel.bat": "Bat",
+        "tapelabel.spider": "Spider",
+        "tapelabel.witchhat": "Witch's hat",
+        "tapelabel.tombstone": "Tombstone",
+        "tapelabel.candy": "Candy",
     ]
 }
 
 public extension SymbolCatalog {
     /// Symbols SF Symbols lacks, drawn for TapeLabel (scripts/make-symbols.swift) and shipped in the kit's asset catalog.
     /// Their names start with "tapelabel." so they never clash with a symbol Apple adds later.
-    static let bundled: Set<String> = ["tapelabel.ghost", "tapelabel.jackolantern"]
+    static var bundled: Set<String> { Set(categories.flatMap(\.symbols).filter { $0.hasPrefix("tapelabel.") }) }
 
     /// The kit's resources. Found next to the app's other resources in TapeLabel.app, and next to the executable
     /// or test bundle in a SwiftPM build. (SwiftPM's own `Bundle.module` looks in the .app's root, where

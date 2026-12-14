@@ -24,10 +24,10 @@ final class SymbolRenderTests: XCTestCase {
         XCTAssertLessThan(Double(ink("exclamationmark.triangle.fill")), Double(ink("triangle.fill")) * 0.95)
     }
 
-    /// The ghost and jack-o'-lantern are TapeLabel's own, not SF Symbols. They print, with their faces cut out,
-    /// and Bold shrinks the cut-outs so more of the tape is inked.
-    func testHalloweenSymbolsPrintWithFacesCutOut() {
-        for name in ["tapelabel.ghost", "tapelabel.jackolantern"] {
+    /// The Halloween Symbols are TapeLabel's own, not SF Symbols. They print, and Bold puts more ink on the tape:
+    /// cut-outs (faces, bands, stripes) shrink, and the bat and spider get chunkier.
+    func testTapeLabelsOwnSymbolsPrintAndBoldInksMore() {
+        for name in SymbolCatalog.bundled {
             let regular = ink(name), bold = ink(name, bold: true)
             XCTAssertGreaterThan(regular, 0, name)
             XCTAssertGreaterThan(bold, regular, name)

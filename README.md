@@ -13,7 +13,7 @@ A native macOS app for the **DYMO LetraTag 200B** Bluetooth label maker, built w
 | Element | Options |
 |---|---|
 | Text | Multiple lines, any installed font, auto-fit or a fixed size in points, bold / italic / underline / strikethrough, outline, shadow, vertical (letters turned to read top to bottom), line alignment, letter spacing, emoji (printed as dotted shading) |
-| Symbol | 118 quick picks in categories (including a ghost and a jack-o'-lantern of TapeLabel's own), with search, or any [SF Symbols](https://developer.apple.com/sf-symbols/) name |
+| Symbol | 124 quick picks in categories (including eight Halloween ones of TapeLabel's own), with search, or any [SF Symbols](https://developer.apple.com/sf-symbols/) name |
 | Date / time | Preset or custom formats, day offset for "use by" dates |
 | QR code | Free text, or a Wi-Fi network helper |
 | Barcode | Code 128, adjustable bar width |
