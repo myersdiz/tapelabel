@@ -193,7 +193,7 @@ struct SegmentEditor: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 6), spacing: 4) {
                     ForEach(category.symbols, id: \.self) { name in
                         Button { segment.symbolName = name } label: {
-                            Image(systemName: name)
+                            symbolImage(name)
                                 .font(.title3)
                                 .frame(width: 32, height: 28)
                                 .background(segment.symbolName == name ? Color.accentColor.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 5))
@@ -208,6 +208,14 @@ struct SegmentEditor: View {
             Text("Any SF Symbols name works. Browse them in Apple’s SF Symbols app.")
                 .font(.caption).foregroundStyle(.secondary)
         }
+    }
+
+    /// A grid button's picture: TapeLabel's own symbols come from the kit's asset catalog, the rest from SF Symbols.
+    private func symbolImage(_ name: String) -> Image {
+        if SymbolCatalog.bundled.contains(name), let bundle = SymbolCatalog.resourceBundle {
+            return Image(name, bundle: bundle)
+        }
+        return Image(systemName: name)
     }
 
     // MARK: QR / barcode
