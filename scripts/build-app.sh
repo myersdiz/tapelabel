@@ -26,6 +26,8 @@ cp "$BIN" "$APP/Contents/MacOS/TapeLabel"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 cp -R Resources/Fonts "$APP/Contents/Resources/"
+# The kit's resources (its own Symbols). SymbolCatalog looks for them here, not in the .app's root.
+cp -R "$(dirname "$BIN")/TapeLabel_LetraTagKit.bundle" "$APP/Contents/Resources/"
 
 # Ad-hoc signature: enough for macOS to show the Bluetooth permission prompt and remember the answer.
 # scripts/release.sh replaces it with a Developer ID signature.

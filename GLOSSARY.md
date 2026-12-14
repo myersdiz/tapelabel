@@ -18,6 +18,10 @@ _Avoid_: design, tag, document
 One piece of a **Label**: text, a date, a symbol, a QR code, a barcode, an image or a space.
 _Avoid_: segment, item, block, component
 
+**Symbol**:
+A small picture chosen from the app's grid and placed on a **Label** as an **Element**, such as a star, an arrow or a ghost.
+_Avoid_: icon, glyph, clip art, emoji (emoji are typed as text)
+
 **Template**:
 A ready-made **Label** that ships with the app. Opening one starts a new **Label** based on it and leaves the **Template** unchanged.
 _Avoid_: preset, sample

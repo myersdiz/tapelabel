@@ -10,7 +10,7 @@ let package = Package(
     ],
     targets: [
         // Pure protocol + label model + renderer. No Bluetooth, fully unit-testable.
-        .target(name: "LetraTagKit"),
+        .target(name: "LetraTagKit", resources: [.process("Resources")]),
         // SwiftUI app + CoreBluetooth transport.
         .executableTarget(name: "TapeLabel", dependencies: ["LetraTagKit"]),
         .testTarget(name: "LetraTagKitTests", dependencies: ["LetraTagKit"], resources: [.copy("Fixtures")]),

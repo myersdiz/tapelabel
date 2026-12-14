@@ -8,7 +8,7 @@ final class SymbolCatalogTests: XCTestCase {
 
     func testEverySymbolExists() {
         for name in all {
-            XCTAssertNotNil(NSImage(systemSymbolName: name, accessibilityDescription: nil), name)
+            XCTAssertNotNil(SymbolCatalog.image(name), name)
         }
     }
 
@@ -102,5 +102,17 @@ final class SymbolNameTests: XCTestCase {
         XCTAssertEqual(Segment.text("Hi").displaySummary, "Hi")
         // Saved-label matching still uses the exact symbol.
         XCTAssertEqual(Segment.symbol("figure.roll").summary, "figure.roll")
+    }
+
+    func testHalloweenSymbolsAreTapeLabelsOwn() {
+        XCTAssertEqual(SymbolCatalog.search("halloween").flatMap(\.symbols), ["tapelabel.ghost", "tapelabel.jackolantern"])
+        XCTAssertTrue(SymbolCatalog.search("boo").flatMap(\.symbols).contains("tapelabel.ghost"))
+        XCTAssertTrue(SymbolCatalog.search("pumpkin").flatMap(\.symbols).contains("tapelabel.jackolantern"))
+        XCTAssertEqual(SymbolCatalog.friendlyName("tapelabel.ghost"), "Ghost")
+        XCTAssertEqual(SymbolCatalog.friendlyName("tapelabel.jackolantern"), "Jack-o'-lantern")
+        for name in SymbolCatalog.bundled {
+            // Not an SF Symbol, now or if Apple adds one by that name: the "tapelabel." prefix keeps them apart.
+            XCTAssertNil(NSImage(systemSymbolName: name, accessibilityDescription: nil), name)
+        }
     }
 }

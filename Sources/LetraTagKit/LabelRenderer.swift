@@ -580,14 +580,14 @@ public enum LabelRenderer {
         return ctx.makeImage()
     }
 
-    /// An SF Symbol drawn in black on a transparent background, large enough to scale down cleanly.
+    /// A Symbol drawn in black on a transparent background, large enough to scale down cleanly.
     private static func symbolImage(_ name: String, bold: Bool = false) -> CGImage? {
         // Rasterize large, then let CoreGraphics scale down (NSImage symbol drawing is unreliable in offscreen contexts).
         // Monochrome keeps cut-outs (the check in "checkmark.circle.fill") transparent, so they print as blank tape.
         // A palette colour would paint every layer, cut-outs included, black.
         let config = NSImage.SymbolConfiguration(pointSize: 128, weight: bold ? .bold : .regular)
             .applying(.preferringMonochrome())
-        return NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config)
+        return SymbolCatalog.image(name)?.withSymbolConfiguration(config)
             .flatMap { rasterize($0, inBlack: true) }
     }
 

@@ -1,7 +1,7 @@
-import Foundation
+import AppKit
 
-/// The SF Symbols offered in the Symbol Element's grid, grouped as people look for them.
-/// Any other SF Symbol name still works when typed.
+/// The Symbols offered in the Symbol Element's grid, grouped as people look for them.
+/// Most are SF Symbols; a few are TapeLabel's own (see `bundled`). Any other SF Symbol name still works when typed.
 public enum SymbolCatalog {
     public struct Category: Identifiable, Equatable, Sendable {
         public var name: String
@@ -54,6 +54,7 @@ public enum SymbolCatalog {
             "pawprint.fill", "cat.fill", "dog.fill", "fish.fill", "bird.fill", "hare.fill", "tortoise.fill",
             "ladybug.fill", "lizard.fill",
         ]),
+        Category(name: "Halloween", symbols: ["tapelabel.ghost", "tapelabel.jackolantern"]),
     ]
 
     /// Everyday words for symbols whose SF Symbols name doesn't say what they show, as found in DYMO's table.
@@ -99,6 +100,8 @@ public enum SymbolCatalog {
         "lizard.fill": "reptile",
         "archivebox.fill": "storage box",
         "tag.fill": "price label",
+        "tapelabel.ghost": "boo halloween spooky spirit",
+        "tapelabel.jackolantern": "pumpkin halloween spooky carved lantern",
     ]
 
     /// The categories with only the symbols whose SF Symbols name, friendly name or everyday words contain `query`, or every symbol in a category
@@ -243,8 +246,35 @@ public extension SymbolCatalog {
         "tortoise.fill": "Tortoise",
         "ladybug.fill": "Ladybug",
         "lizard.fill": "Lizard",
+        "tapelabel.ghost": "Ghost",
+        "tapelabel.jackolantern": "Jack-o'-lantern",
     ]
 }
+
+public extension SymbolCatalog {
+    /// Symbols SF Symbols lacks, drawn for TapeLabel (scripts/make-symbols.swift) and shipped in the kit's asset catalog.
+    /// Their names start with "tapelabel." so they never clash with a symbol Apple adds later.
+    static let bundled: Set<String> = ["tapelabel.ghost", "tapelabel.jackolantern"]
+
+    /// The kit's resources. Found next to the app's other resources in TapeLabel.app, and next to the executable
+    /// or test bundle in a SwiftPM build. (SwiftPM's own `Bundle.module` looks in the .app's root, where
+    /// code signing won't allow it.)
+    static let resourceBundle: Bundle? = {
+        let name = "TapeLabel_LetraTagKit.bundle"
+        let places = [Bundle.main.resourceURL, Bundle.main.bundleURL, Bundle(for: BundleMarker.self).bundleURL.deletingLastPathComponent()]
+        return places.compactMap { $0?.appendingPathComponent(name) }.lazy.compactMap { Bundle(url: $0) }.first
+    }()
+
+    /// The picture for a Symbol name, Apple's or TapeLabel's own; nil if there's no such symbol.
+    static func image(_ name: String) -> NSImage? {
+        if bundled.contains(name) {
+            return resourceBundle.flatMap { NSImage(symbolName: name, bundle: $0, variableValue: 1) }
+        }
+        return NSImage(systemSymbolName: name, accessibilityDescription: nil)
+    }
+}
+
+private final class BundleMarker {}
 
 public extension Segment {
     /// What the Element shows, for people: like `summary`, but symbols by their friendly name.
