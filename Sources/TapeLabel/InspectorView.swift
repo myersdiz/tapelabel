@@ -101,8 +101,11 @@ struct SegmentEditor: View {
             HStack(spacing: 4) {
                 StyleToggle(on: $segment.bold, symbol: "bold", help: "Bold")
                 StyleToggle(on: $segment.italic, symbol: "italic", help: "Italic")
-                StyleToggle(on: $segment.underline, symbol: "underline", help: "Underline")
-                StyleToggle(on: $segment.strikethrough, symbol: "strikethrough", help: "Strikethrough")
+                Group {
+                    StyleToggle(on: $segment.underline, symbol: "underline", help: "Underline")
+                    StyleToggle(on: $segment.strikethrough, symbol: "strikethrough", help: "Strikethrough")
+                }
+                .disabled(segment.isVertical)   // Vertical letters are turned, so a line would cross them.
                 Spacer()
                 Picker("", selection: $segment.alignment) {
                     Image(systemName: "text.alignleft").tag(HAlign.leading)
@@ -114,6 +117,13 @@ struct SegmentEditor: View {
                 .fixedSize()
                 .help("Line alignment")
             }
+            HStack(spacing: 4) {
+                Toggle("Outline", isOn: $segment.isOutline).help("Hollow letters: only their edges print")
+                Toggle("Shadow", isOn: $segment.isShadow).help("A shadow below and to the right of the letters")
+                Toggle("Vertical", isOn: $segment.isVertical)
+                    .help("Letters turned to read top to bottom when the label hangs with its start at the top")
+            }
+            .toggleStyle(.button)
             LabeledSlider(title: "Letter spacing", value: $segment.letterSpacing, range: -2...10, step: 0.5)
         }
     }
