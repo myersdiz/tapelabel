@@ -139,6 +139,14 @@ A print job is a 9-byte header (`FF F0 12 34`, a little-endian body length and a
 
 Bug reports, printer reports and fixes are welcome; features are at the maintainer's discretion. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Agent skills
+
+The agent docs in [docs/agents/](docs/agents/) are set up for Matt Pocock's [engineering skills](https://github.com/mattpocock/skills) (MIT). They aren't kept in this repo. To use them with Claude Code, install the plugin once and it works in every project:
+
+```
+/plugin install mattpocock-skills@claude-plugins-official
+```
+
 ## Credits
 
 The protocol comes from community reverse-engineering:
