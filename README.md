@@ -141,7 +141,11 @@ Bug reports, printer reports and fixes are welcome; features are at the maintain
 
 ## Agent skills
 
-`.claude/skills/` holds Matt Pocock's [engineering skills](https://github.com/mattpocock/skills) (MIT) for Claude Code, such as `/wayfinder`, `/tdd`, `/to-spec`, `/implement` and `/code-review`. See [.claude/skills/README.md](.claude/skills/README.md).
+The agent docs in [docs/agents/](docs/agents/) are set up for Matt Pocock's [engineering skills](https://github.com/mattpocock/skills) (MIT). They aren't kept in this repo. To use them with Claude Code, install the plugin once and it works in every project:
+
+```
+/plugin install mattpocock-skills@claude-plugins-official
+```
 
 ## Credits
 
