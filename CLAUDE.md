@@ -1,4 +1,4 @@
-## Agent skills
+## Agent docs
 
 ### Issue tracker
 
