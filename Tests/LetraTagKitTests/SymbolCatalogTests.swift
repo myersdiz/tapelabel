@@ -108,7 +108,7 @@ final class SymbolNameTests: XCTestCase {
         let halloween = ["tapelabel.ghost", "tapelabel.jackolantern", "tapelabel.skull", "tapelabel.bat", "tapelabel.spider",
                          "tapelabel.witchhat", "tapelabel.tombstone", "tapelabel.candy"]
         XCTAssertEqual(SymbolCatalog.search("halloween").flatMap(\.symbols), halloween)
-        XCTAssertEqual(SymbolCatalog.bundled, Set(halloween))
+        XCTAssertTrue(SymbolCatalog.bundled.isSuperset(of: halloween))
         let expected = ["boo": "tapelabel.ghost", "pumpkin": "tapelabel.jackolantern", "skeleton": "tapelabel.skull",
                         "vampire": "tapelabel.bat", "creepy": "tapelabel.spider", "witch": "tapelabel.witchhat",
                         "grave": "tapelabel.tombstone", "sweet": "tapelabel.candy"]
@@ -120,6 +120,28 @@ final class SymbolNameTests: XCTestCase {
         for name in SymbolCatalog.bundled {
             // Not an SF Symbol, now or if Apple adds one by that name: the "tapelabel." prefix keeps them apart.
             XCTAssertNil(NSImage(systemSymbolName: name, accessibilityDescription: nil), name)
+        }
+    }
+
+    func testChristmasSymbols() {
+        let ours = ["tapelabel.tree", "tapelabel.santa", "tapelabel.present", "tapelabel.snowman", "tapelabel.stocking",
+                    "tapelabel.candycane", "tapelabel.bauble", "tapelabel.gingerbread"]
+        let christmas = SymbolCatalog.categories.first { $0.name == "Christmas" }?.symbols
+        XCTAssertEqual(christmas, ours + ["bell.fill"])
+        XCTAssertEqual(SymbolCatalog.bundled, Set(ours).union(SymbolCatalog.search("halloween").flatMap(\.symbols)))
+        XCTAssertEqual(christmas?.map(SymbolCatalog.friendlyName),
+                       ["Christmas tree", "Santa", "Present", "Snowman", "Stocking", "Candy cane", "Bauble", "Gingerbread man", "Bell"])
+        let expected = ["father christmas": "tapelabel.santa", "claus": "tapelabel.santa", "st nick": "tapelabel.santa",
+                        "fir": "tapelabel.tree", "gift": "tapelabel.present", "ornament": "tapelabel.bauble",
+                        "peppermint": "tapelabel.candycane", "cookie": "tapelabel.gingerbread", "jingle": "bell.fill"]
+        for (word, symbol) in expected {
+            XCTAssertTrue(SymbolCatalog.search(word).flatMap(\.symbols).contains(symbol), word)
+        }
+        // Christmas pictures already elsewhere in the grid are found by "christmas" too, in their own categories.
+        let found = SymbolCatalog.search("christmas")
+        XCTAssertEqual(found.first { $0.name == "Christmas" }?.symbols, christmas)
+        for symbol in ["snowflake", "star.fill", "gift.fill"] {
+            XCTAssertTrue(found.contains { $0.name != "Christmas" && $0.symbols.contains(symbol) }, symbol)
         }
     }
 }

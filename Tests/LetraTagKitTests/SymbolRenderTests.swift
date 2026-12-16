@@ -24,8 +24,8 @@ final class SymbolRenderTests: XCTestCase {
         XCTAssertLessThan(Double(ink("exclamationmark.triangle.fill")), Double(ink("triangle.fill")) * 0.95)
     }
 
-    /// The Halloween Symbols are TapeLabel's own, not SF Symbols. They print, and Bold puts more ink on the tape:
-    /// cut-outs (faces, bands, stripes) shrink, and the bat and spider get chunkier.
+    /// The Halloween and Christmas Symbols are TapeLabel's own, not SF Symbols. They print, and Bold puts more ink on the tape:
+    /// cut-outs (faces, bands, stripes) shrink, and the bat, spider and snowman's arms get chunkier.
     func testTapeLabelsOwnSymbolsPrintAndBoldInksMore() {
         for name in SymbolCatalog.bundled {
             let regular = ink(name), bold = ink(name, bold: true)

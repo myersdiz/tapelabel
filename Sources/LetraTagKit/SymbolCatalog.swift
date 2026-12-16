@@ -58,6 +58,10 @@ public enum SymbolCatalog {
             "tapelabel.ghost", "tapelabel.jackolantern", "tapelabel.skull", "tapelabel.bat", "tapelabel.spider",
             "tapelabel.witchhat", "tapelabel.tombstone", "tapelabel.candy",
         ]),
+        Category(name: "Christmas", symbols: [
+            "tapelabel.tree", "tapelabel.santa", "tapelabel.present", "tapelabel.snowman", "tapelabel.stocking",
+            "tapelabel.candycane", "tapelabel.bauble", "tapelabel.gingerbread", "bell.fill",
+        ]),
     ]
 
     /// Everyday words for symbols whose SF Symbols name doesn't say what they show, as found in DYMO's table.
@@ -111,6 +115,18 @@ public enum SymbolCatalog {
         "tapelabel.witchhat": "witch hat halloween spooky magic",
         "tapelabel.tombstone": "grave gravestone headstone rip halloween spooky",
         "tapelabel.candy": "candy sweet treat trick halloween",
+        "snowflake": "snow winter christmas",
+        "star.fill": "christmas",
+        "gift.fill": "present christmas birthday",
+        "tapelabel.tree": "christmas xmas fir pine",
+        "tapelabel.santa": "father christmas st nick saint nicholas claus xmas",
+        "tapelabel.present": "gift wrapped christmas xmas",
+        "tapelabel.snowman": "snow winter christmas xmas",
+        "tapelabel.stocking": "sock fireplace christmas xmas",
+        "tapelabel.candycane": "sweet peppermint christmas xmas",
+        "tapelabel.bauble": "ornament decoration christmas xmas",
+        "tapelabel.gingerbread": "cookie biscuit christmas xmas",
+        "bell.fill": "jingle christmas xmas",
     ]
 
     /// The categories with only the symbols whose SF Symbols name, friendly name or everyday words contain `query`, or every symbol in a category
@@ -263,6 +279,15 @@ public extension SymbolCatalog {
         "tapelabel.witchhat": "Witch's hat",
         "tapelabel.tombstone": "Tombstone",
         "tapelabel.candy": "Candy",
+        "tapelabel.tree": "Christmas tree",
+        "tapelabel.santa": "Santa",
+        "tapelabel.present": "Present",
+        "tapelabel.snowman": "Snowman",
+        "tapelabel.stocking": "Stocking",
+        "tapelabel.candycane": "Candy cane",
+        "tapelabel.bauble": "Bauble",
+        "tapelabel.gingerbread": "Gingerbread man",
+        "bell.fill": "Bell",
     ]
 }
 

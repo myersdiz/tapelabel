@@ -1,4 +1,4 @@
-// Writes TapeLabel's own Symbols (the Halloween ones) as SF Symbols templates into the kit's asset catalog.
+// Writes TapeLabel's own Symbols (the Halloween and Christmas ones) as SF Symbols templates into the kit's asset catalog.
 // Usage: swift scripts/make-symbols.swift   (run from the repo root)
 //
 // Each Symbol is drawn three times, at Ultralight, Regular and Black, with the same points, so macOS can
@@ -252,7 +252,139 @@ let candy: Symbol = {
     return cutOutSymbol("tapelabel.candy", width: 92, ink: [.ellipse(c, 18, 18), wing, mirrored(wing, axis: 46)], cutOuts: stripes)
 }()
 
-let symbols = [ghost, jackOLantern, skull, bat, spider, witchHat, tombstone, candy]
+/// A five-pointed star, point up.
+func star(_ c: Point, outer: Double, inner: Double) -> Shape {
+    .polygon((0..<10).map { i in
+        let r = i % 2 == 0 ? outer : inner, a = Double(i) * .pi / 5
+        return P(c.x + r * sin(a), c.y - r * cos(a))
+    })
+}
+
+/// A fir tree in three tiers, a star on top and a short trunk, with round baubles cut out of the branches.
+let tree = cutOutSymbol("tapelabel.tree", width: 64, ink: [
+    .polygon([P(32, -69), P(46, -50), P(39, -50), P(54, -32), P(45, -32), P(64, -12), P(0, -12), P(19, -32), P(10, -32),
+              P(25, -50), P(18, -50)]),                                       // branches
+    .polygon([P(26, -13), P(38, -13), P(38, 0), P(26, 0)]),                   // trunk
+    star(P(32, -76), outer: 10, inner: 4.5),
+], cutOuts: [
+    .ellipse(P(33, -56), 4.5, 4.5), .ellipse(P(26, -39), 4.5, 4.5),          // baubles
+    .ellipse(P(42, -23), 4.5, 4.5), .ellipse(P(20, -21), 4.5, 4.5),
+])
+
+/// Santa's face: a hat flopping to the right with a pompom, a fur band, eyes and a nose, a moustache and a big beard.
+/// The face shows as blank tape inside the band and beard; heavier weights shrink it.
+let santa = Symbol(name: "tapelabel.santa", width: 68) { w in
+    let hat = Shape.curves(P(10, -60), [
+        (P(14, -72), P(24, -83), P(38, -84)),
+        (P(50, -85), P(58, -79), P(61, -70)),                                 // tip, flopping right
+        (P(57, -69), P(53, -72), P(48, -74)),
+        (P(51, -69), P(53, -64), P(54, -60)),
+        (P(39, -60), P(25, -60), P(10, -60)),
+    ])
+    let band = Shape.polygon([P(5, -56), P(59, -56), P(62, -52), P(62, -48), P(59, -44), P(5, -44), P(2, -48), P(2, -52)])
+    let beard = Shape.curves(P(4, -46), [
+        (P(4, -24), P(16, -4), P(32, 0)),
+        (P(48, -4), P(60, -24), P(60, -46)),
+        (P(41, -46), P(23, -46), P(4, -46)),
+    ])
+    let face = Shape.ellipse(P(32, -34), 19, 11.5).scaled(by: w.cutOut)
+    let features = [Shape.ellipse(P(24, -37), 3, 3.5), .ellipse(P(40, -37), 3, 3.5),   // eyes
+                    .ellipse(P(32, -30), 4.5, 3.5),                                     // nose
+                    .ellipse(P(24, -24), 9, 4.5), .ellipse(P(40, -24), 9, 4.5)]         // moustache
+    // The features wind like ink, so the non-zero fill rule prints them inside the blank face.
+    return ([hat, .ellipse(P(62, -68), 6, 6), band, beard] + features, [face])
+}
+
+/// A wrapped present: a lid and a box with a ribbon cut out down the middle, and a bow on top.
+let present: Symbol = {
+    let loop = Shape.curves(P(32, -56), [(P(22, -56), P(9, -60), P(11, -69)), (P(13, -78), P(26, -72), P(32, -56))])
+    let hole = Shape.ellipse(P(20, -65), 4, 3)
+    return cutOutSymbol("tapelabel.present", width: 64, ink: [
+        .polygon([P(0, -54), P(64, -54), P(64, -42), P(0, -42)]),             // lid
+        .polygon([P(4, -38), P(60, -38), P(60, 0), P(4, 0)]),                  // box
+        loop, mirrored(loop, axis: 32), .ellipse(P(32, -57), 5, 4),           // bow
+    ], cutOuts: [
+        .polygon([P(28.5, -52), P(35.5, -52), P(35.5, -2), P(28.5, -2)]),     // ribbon
+        hole, mirrored(hole, axis: 32),
+    ])
+}()
+
+/// A snowman: a round body and head, a top hat, stick arms, coal eyes and buttons cut out, and a carrot nose.
+let snowman = Symbol(name: "tapelabel.snowman", width: 68) { w in
+    let arm = Shape.stroke([P(17, -30), P(8, -36), P(2, -44)], width: 4 * w.chunk)
+    let ink: [Shape] = [
+        .ellipse(P(34, -20), 20, 20), .ellipse(P(34, -54), 12, 12),          // body, head
+        .polygon([P(20, -70), P(48, -70), P(48, -65), P(20, -65)]),           // hat brim
+        .polygon([P(25, -84), P(43, -84), P(43, -69), P(25, -69)]),           // hat
+        arm, mirrored(arm, axis: 34),
+    ]
+    let cutOuts: [Shape] = [
+        .ellipse(P(29, -57), 2.8, 2.8), .ellipse(P(39, -57), 2.8, 2.8),      // eyes
+        .polygon([P(33, -52), P(33, -48), P(42, -50)]),                       // carrot nose
+        .ellipse(P(34, -28), 3.5, 3.5), .ellipse(P(34, -16), 3.5, 3.5),      // buttons
+    ]
+    return (ink, cutOuts.map { $0.scaled(by: w.cutOut) })
+}
+
+/// A Christmas stocking with its toe to the right, a deep cuff and two stripes cut out of the leg.
+let stocking = cutOutSymbol("tapelabel.stocking", width: 54, ink: [
+    .polygon([P(6, -80), P(42, -80), P(42, -66), P(6, -66)]),                 // cuff
+    .curves(P(10, -62), [
+        (P(19, -62), P(29, -62), P(38, -62)),
+        (P(38, -51), P(38, -41), P(38, -30)),
+        (P(38, -26), P(42, -24), P(46, -23)),
+        (P(55, -21), P(57, -5), P(46, -2)),                                   // toe
+        (P(38, 0), P(26, 1), P(18, -1)),
+        (P(8, -4), P(10, -12), P(10, -20)),                                   // heel
+        (P(10, -34), P(10, -48), P(10, -62)),
+    ]),
+], cutOuts: [
+    .polygon([P(15, -53), P(33, -53), P(33, -49), P(15, -49)]),
+    .polygon([P(15, -43), P(33, -43), P(33, -39), P(15, -39)]),
+])
+
+/// A candy cane, hook to the left, with slanting stripes cut out of the stick. Heavier weights narrow the stripes.
+let candyCane = Symbol(name: "tapelabel.candycane", width: 40) { w in
+    let c = P(20, -60), r = 14.0
+    let hook = [P(6, -52)] + stride(from: 180.0, through: 0, by: -15).map { a in P(c.x + r * cos(a * .pi / 180), c.y - r * sin(a * .pi / 180)) }
+    let cane = Shape.stroke(hook + [P(34, -2)], width: 12)
+    let t = 4.5 * w.cutOut
+    let stripes = [-44.0, -28, -12].map { y -> Shape in
+        .polygon([P(28.4, y + 4 - t / 2), P(39.6, y - 4 - t / 2), P(39.6, y - 4 + t / 2), P(28.4, y + 4 + t / 2)])
+    }
+    return ([cane], stripes)
+}
+
+/// A round Christmas bauble with a cap and a hanging loop, and two bands cut out across it.
+let bauble = cutOutSymbol("tapelabel.bauble", width: 52, ink: [
+    .ellipse(P(26, -26), 26, 26),                                             // ball
+    .polygon([P(18, -61), P(34, -61), P(34, -50), P(18, -50)]),               // cap
+    .ellipse(P(26, -67), 6, 6),                                               // loop
+], cutOuts: [
+    .ellipse(P(26, -67), 2.8, 2.8),
+    .polygon([P(6, -35.5), P(46, -35.5), P(46, -30.5), P(6, -30.5)]),
+    .polygon([P(6, -21.5), P(46, -21.5), P(46, -16.5), P(6, -16.5)]),
+])
+
+/// A gingerbread man: round head, arms out, legs apart, with eyes, a smile and buttons cut out.
+let gingerbread: Symbol = {
+    let leg = Shape.stroke([P(27, -17), P(17, -5)], width: 13)
+    return cutOutSymbol("tapelabel.gingerbread", width: 64, ink: [
+        .ellipse(P(32, -64), 13, 13),                                         // head
+        .ellipse(P(32, -34), 14, 18),                                         // body
+        .stroke([P(6, -44), P(20, -50), P(44, -50), P(58, -44)], width: 12), // arms
+        .ellipse(P(6, -44), 6, 6), .ellipse(P(58, -44), 6, 6),                // hands
+        leg, mirrored(leg, axis: 32),
+        .ellipse(P(16.5, -4), 6.5, 6.5), .ellipse(P(47.5, -4), 6.5, 6.5),    // feet
+    ], cutOuts: [
+        .ellipse(P(27, -67), 3, 3), .ellipse(P(37, -67), 3, 3),              // eyes
+        .stroke([P(26, -60), P(32, -57), P(38, -60)], width: 3.5),           // smile
+        .ellipse(P(32, -37), 3.5, 3.5), .ellipse(P(32, -27), 3.5, 3.5),      // buttons
+    ])
+}()
+
+let symbols = [ghost, jackOLantern, skull, bat, spider, witchHat, tombstone, candy,
+               tree, santa, present, snowman, stocking, candyCane, bauble, gingerbread]
 
 func template(_ symbol: Symbol) -> String {
     let baselineS = 696.0, capS = 625.541
