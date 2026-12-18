@@ -1,4 +1,4 @@
-// Renders Resources/AppIcon.icns from the SVG sources in Resources/Logo.
+// Renders Resources/AppIcon.icns and the iPhone app's icon from the SVG sources in Resources/Logo.
 // Usage: swift scripts/make-icon.swift   (run from the repo root; needs macOS 14 or later)
 import AppKit
 
@@ -39,3 +39,14 @@ try iconutil.run()
 iconutil.waitUntilExit()
 guard iconutil.terminationStatus == 0 else { exit(1) }
 print("Wrote Resources/AppIcon.icns")
+
+// The iPhone icon: one opaque 1024-pixel square. The App Store refuses icons with an alpha channel.
+let iosIcon = URL(fileURLWithPath: "iOS/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png")
+guard let mark = NSImage(contentsOf: logo.appendingPathComponent("icon-ios.svg")),
+      let ctx = CGContext(data: nil, width: 1024, height: 1024, bitsPerComponent: 8, bytesPerRow: 0,
+                          space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { exit(1) }
+NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+mark.draw(in: NSRect(x: 0, y: 0, width: 1024, height: 1024))
+try NSBitmapImageRep(cgImage: ctx.makeImage()!).representation(using: .png, properties: [:])!.write(to: iosIcon)
+print("Wrote \(iosIcon.relativePath)")

@@ -1,6 +1,10 @@
-import AppKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
+#if canImport(AppKit)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// Physical geometry of the printer. Defaults are best guesses and can be calibrated in Settings.
 public struct RenderSettings: Codable, Hashable, Sendable {
@@ -91,7 +95,7 @@ public enum LabelRenderer {
         let margin = mm(design.marginMM)
         let pictures = FramePictures(design.frame, tapeHeight: H)
         if design.frame.endPictures != nil && pictures == nil {
-            warnings.append("This Mac doesn’t have the pictures for the \(design.frame.title) frame, so it prints as lines only.")
+            warnings.append("This \(Platform.deviceName) doesn’t have the pictures for the \(design.frame.title) frame, so it prints as lines only.")
         }
         // Room between each end of the frame and the content.
         let hInset: Double = switch design.frame {
@@ -129,10 +133,8 @@ public enum LabelRenderer {
         ctx.fill(CGRect(x: 0, y: 0, width: columns, height: rows))
         ctx.scaleBy(x: k, y: 1)
 
-        let ns = NSGraphicsContext(cgContext: ctx, flipped: false)
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = ns
-        defer { NSGraphicsContext.restoreGraphicsState() }
+        Platform.beginDrawing(in: ctx)
+        defer { Platform.endDrawing() }
 
         // Frame
         let frameRect = CGRect(x: margin, y: 0, width: total - 2 * margin, height: H)
@@ -263,7 +265,7 @@ public enum LabelRenderer {
             if seg.isVertical { return placeVertical(seg, lines: lines, height: h, settings: settings, warnings: &warnings) }
             let pointSize = seg.fontSize > 0 ? seg.fontSize : autoSize(seg, lineCount: lines.count, height: h)
             let attr = attributed(string, seg: seg, size: pointSize)
-            let measured = attr.boundingRect(with: CGSize(width: 100_000, height: 100_000), options: [.usesLineFragmentOrigin]).size
+            let measured = attr.boundingRect(with: CGSize(width: 100_000, height: 100_000), options: [.usesLineFragmentOrigin], context: nil).size
             let textSize = CGSize(width: ceil(measured.width), height: measured.height)
             let room = StyleRoom(seg, size: pointSize)
             warnIfTooSmallForStyle(seg, size: pointSize, settings: settings, warnings: &warnings)
@@ -328,8 +330,7 @@ public enum LabelRenderer {
             }
 
         case .image:
-            guard let data = seg.imageData, let img = NSImage(data: data),
-                  let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            guard let data = seg.imageData, let cg = Platform.cgImage(from: data) else {
                 warnings.append("Image segment has no image.")
                 return nil
             }
@@ -351,19 +352,11 @@ public enum LabelRenderer {
 
     // MARK: - Text
 
-    private static func font(_ seg: Segment, size: Double) -> NSFont {
-        var traits: NSFontTraitMask = []
-        if seg.bold { traits.insert(.boldFontMask) }
-        if seg.italic { traits.insert(.italicFontMask) }
-        let fm = NSFontManager.shared
-        var f = fm.font(withFamily: seg.fontFamily, traits: traits, weight: 5, size: size)
-            ?? NSFont.systemFont(ofSize: size, weight: seg.bold ? .bold : .regular)
-        if seg.bold && !fm.traits(of: f).contains(.boldFontMask) { f = fm.convert(f, toHaveTrait: .boldFontMask) }
-        if seg.italic && !fm.traits(of: f).contains(.italicFontMask) { f = fm.convert(f, toHaveTrait: .italicFontMask) }
-        return f
+    private static func font(_ seg: Segment, size: Double) -> PlatformFont {
+        Platform.font(family: seg.fontFamily, bold: seg.bold, italic: seg.italic, size: size)
     }
 
-    private static func lineHeight(_ f: NSFont) -> Double { ceil(f.ascender - f.descender) }
+    private static func lineHeight(_ f: PlatformFont) -> Double { ceil(f.ascender - f.descender) }
 
     /// The largest size for which `fits` holds, in head rows.
     private static func largestSize(where fits: (Double) -> Bool) -> Double {
@@ -427,19 +420,19 @@ public enum LabelRenderer {
             m.addAttributes(extra, range: NSRange(location: 0, length: m.length))
             return m
         }
-        func draw(_ a: NSAttributedString, _ r: CGRect) { a.draw(with: r, options: [.usesLineFragmentOrigin]) }
+        func draw(_ a: NSAttributedString, _ r: CGRect) { Platform.draw(a, in: r) }
 
         if seg.isShadow {
             let d = shadowOffset(size)
             draw(attr, rect.offsetBy(dx: d, dy: -d))
             // A white edge round the letters keeps the shadow from merging into them.
             let gap = max(2, size * 0.11)
-            draw(restyled([.foregroundColor: NSColor.white, .strokeColor: NSColor.white, .strokeWidth: percent(2 * gap)]), rect)
+            draw(restyled([.foregroundColor: PlatformColor.white, .strokeColor: PlatformColor.white, .strokeWidth: percent(2 * gap)]), rect)
         }
         if seg.isOutline {
             // Blank out the inside first, so a shadow doesn't show through the hollow letters.
-            draw(restyled([.foregroundColor: NSColor.white]), rect)
-            draw(restyled([.strokeColor: NSColor.black, .strokeWidth: percent(outlineWidth(size))]), rect)
+            draw(restyled([.foregroundColor: PlatformColor.white]), rect)
+            draw(restyled([.strokeColor: PlatformColor.black, .strokeWidth: percent(outlineWidth(size))]), rect)
         } else {
             draw(attr, rect)
         }
@@ -509,7 +502,7 @@ public enum LabelRenderer {
         para.maximumLineHeight = lineHeight(f)
         para.alignment = switch seg.alignment { case .leading: .left; case .center: .center; case .trailing: .right }
         var attrs: [NSAttributedString.Key: Any] = [
-            .font: f, .foregroundColor: NSColor.black, .paragraphStyle: para, .kern: seg.letterSpacing,
+            .font: f, .foregroundColor: PlatformColor.black, .paragraphStyle: para, .kern: seg.letterSpacing,
         ]
         if seg.underline { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
         if seg.strikethrough { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
@@ -519,7 +512,7 @@ public enum LabelRenderer {
     /// Where the colour emoji in `attr` fall when it's drawn into a box of `size`, measured from the box's bottom left.
     private static func emojiFrames(in attr: NSAttributedString, size: CGSize) -> [CGRect] {
         let string = attr.string
-        let font = attr.attribute(.font, at: 0, effectiveRange: nil) as? NSFont ?? .systemFont(ofSize: 12)
+        let font = attr.attribute(.font, at: 0, effectiveRange: nil) as? PlatformFont ?? .systemFont(ofSize: 12)
         let ranges = string.indices.filter { string[$0].printsAsColourEmoji(fallingBackFrom: font) }
             .map { NSRange($0...$0, in: string) }
         guard !ranges.isEmpty else { return [] }
@@ -546,11 +539,10 @@ public enum LabelRenderer {
                                                    bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return true }
         ctx.setFillColor(gray: 1, alpha: 1)
         ctx.fill(CGRect(x: 0, y: 0, width: w, height: rows))
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        Platform.beginDrawing(in: ctx)
         let y = pad + height / 2 - size.height / 2
         draw(CGRect(x: 1, y: y, width: size.width, height: size.height))
-        NSGraphicsContext.restoreGraphicsState()
+        Platform.endDrawing()
         guard let data = ctx.data?.bindMemory(to: UInt8.self, capacity: w * rows) else { return true }
         // Memory row 0 is the top. Rows wholly outside [pad, pad + height) in drawing coordinates are off the tape.
         for row in 0..<rows {
@@ -561,34 +553,27 @@ public enum LabelRenderer {
         return false
     }
 
-    /// Draws an image into a bitmap. With `inBlack`, everything drawn becomes black, keeping its transparency.
-    private static func rasterize(_ img: NSImage, inBlack: Bool = false) -> CGImage? {
-        let size = img.size
-        let w = Int(size.width.rounded(.up)), h = Int(size.height.rounded(.up))
-        guard w > 0, h > 0, let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
-                                                space: CGColorSpaceCreateDeviceRGB(),
-                                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
-        img.draw(in: CGRect(x: 0, y: 0, width: size.width, height: size.height))
-        NSGraphicsContext.restoreGraphicsState()
-        if inBlack {
-            ctx.setBlendMode(.sourceIn)
-            ctx.setFillColor(gray: 0, alpha: 1)
-            ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
-        }
-        return ctx.makeImage()
-    }
-
     /// A Symbol drawn in black on a transparent background, large enough to scale down cleanly.
     private static func symbolImage(_ name: String, bold: Bool = false) -> CGImage? {
         // Rasterize large, then let CoreGraphics scale down (NSImage symbol drawing is unreliable in offscreen contexts).
         // Monochrome keeps cut-outs (the check in "checkmark.circle.fill") transparent, so they print as blank tape.
         // A palette colour would paint every layer, cut-outs included, black.
-        let config = NSImage.SymbolConfiguration(pointSize: 128, weight: bold ? .bold : .regular)
-            .applying(.preferringMonochrome())
-        return SymbolCatalog.image(name)?.withSymbolConfiguration(config)
-            .flatMap { rasterize($0, inBlack: true) }
+        SymbolCatalog.image(name)
+            .flatMap { Platform.rasterize(symbol: $0, pointSize: 128, bold: bold) }
+            .flatMap(blackened)
+    }
+
+    /// The image with everything drawn turned black, keeping its transparency.
+    private static func blackened(_ image: CGImage) -> CGImage? {
+        let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        guard let ctx = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.draw(image, in: rect)
+        ctx.setBlendMode(.sourceIn)
+        ctx.setFillColor(gray: 0, alpha: 1)
+        ctx.fill(rect)
+        return ctx.makeImage()
     }
 
     private static func ciImage(_ image: CIImage?) -> CGImage? {
@@ -618,7 +603,7 @@ public enum LabelRenderer {
         var startWidth: Double { Double(start.width) / Double(start.height) * startHeight }
         var endWidth: Double { Double(end.width) / Double(end.height) * endHeight }
 
-        /// Nil for a frame without pictures, or if this Mac lacks the symbols.
+        /// Nil for a frame without pictures, or if this device lacks the symbols.
         init?(_ style: FrameStyle, tapeHeight: Double) {
             guard let pictures = style.endPictures,
                   let start = Self.image(pictures.start), let end = Self.image(pictures.end) else { return nil }
@@ -913,9 +898,9 @@ enum FrameArt {
 }
 
 extension Character {
-    /// Whether macOS draws this character in colour from the emoji font when `font` lacks it,
+    /// Whether the system draws this character in colour from the emoji font when `font` lacks it,
     /// not as a text glyph like "#" or "1". Asking the font covers symbols that only become emoji through fallback.
-    func printsAsColourEmoji(fallingBackFrom font: NSFont) -> Bool {
+    func printsAsColourEmoji(fallingBackFrom font: PlatformFont) -> Bool {
         guard unicodeScalars.contains(where: { $0.properties.isEmoji }) else { return false }
         let s = String(self)
         let used = CTFontCreateForString(font, s as CFString, CFRange(location: 0, length: (s as NSString).length))

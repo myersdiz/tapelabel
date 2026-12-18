@@ -1,19 +1,37 @@
-import AppKit
 import LetraTagKit
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#else
+import PhotosUI
+import UIKit
+#endif
 
 struct SegmentInspector: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        if let i = model.design.segments.firstIndex(where: { $0.id == model.selection }) {
-            SegmentEditor(segment: $model.design.segments[i])
-                .id(model.design.segments[i].id)
+        if let seg = model.design.segments.first(where: { $0.id == model.selection }) {
+            SegmentEditor(segment: binding(for: seg))
+                .id(seg.id)
         } else {
             ContentUnavailableView("No Element Selected", systemImage: "square.dashed",
                                    description: Text("Select an element below the preview, or add one with ＋."))
         }
+    }
+}
+
+private extension SegmentInspector {
+    /// Finds the Element by id each time, so a late edit (a photo still loading, a text box losing the cursor)
+    /// can't reach a different Element or one that was deleted.
+    func binding(for seg: Segment) -> Binding<Segment> {
+        Binding(
+            get: { model.design.segments.first { $0.id == seg.id } ?? seg },
+            set: { new in
+                guard let i = model.design.segments.firstIndex(where: { $0.id == seg.id }) else { return }
+                model.design.segments[i] = new
+            })
     }
 }
 
@@ -55,6 +73,7 @@ struct SegmentEditor: View {
                     Button("Duplicate") { model.duplicateSelected() }
                     Button("Delete", role: .destructive) { model.removeSelected() }
                 }
+                .separateRowButtons()
             }
         }
         .formStyle(.grouped)
@@ -65,7 +84,7 @@ struct SegmentEditor: View {
             model.focusTextOf = nil
             textFocused = true
             try? await Task.sleep(for: .milliseconds(50))
-            NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil)
+            PlatformActions.selectAllText()
         }
     }
 
@@ -79,12 +98,14 @@ struct SegmentEditor: View {
                 .frame(minHeight: 60, maxHeight: 120)
                 .scrollContentBackground(.hidden)
                 .padding(4)
-                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+                .background(Color.textBoxBackground, in: RoundedRectangle(cornerRadius: 6))
             HStack {
                 Text("Press Return for a new line (up to 3 fit).").font(.caption).foregroundStyle(.secondary)
+                #if os(macOS)
                 Spacer()
                 Button { NSApp.orderFrontCharacterPalette(nil) } label: { Image(systemName: "face.smiling") }
                     .help("Emoji & Symbols. Emoji print as dotted shading.")
+                #endif
             }
         }
     }
@@ -157,6 +178,7 @@ struct SegmentEditor: View {
                 }
             }
             TextField("Custom format", text: $segment.dateFormat)
+                .exactInput()
                 .help("Unicode date pattern, e.g. “'Best before' MMM d”")
             Stepper(value: $segment.dateOffsetDays, in: -3650...3650) {
                 LabeledContent("Offset") {
@@ -183,6 +205,7 @@ struct SegmentEditor: View {
     private var symbolContent: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("Search symbols", text: $symbolSearch)
+                .exactInput()
                 .textFieldStyle(.roundedBorder)
             let found = SymbolCatalog.search(symbolSearch)
             if found.isEmpty {
@@ -205,6 +228,7 @@ struct SegmentEditor: View {
             }
             LabeledContent("Selected", value: SymbolCatalog.friendlyName(segment.symbolName))
             TextField("SF Symbol name", text: $segment.symbolName)
+                .exactInput()
             Text("Any SF Symbols name works. Browse them in Apple’s SF Symbols app.")
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -226,11 +250,13 @@ struct SegmentEditor: View {
     private var qrContent: some View {
         Group {
             TextField("Content", text: $segment.payload, axis: .vertical)
+                .exactInput()
                 .lineLimit(1...4)
             Text("12 mm tape fits only the smallest QR codes (about 17 characters at most). Short URLs work best.")
                 .font(.caption).foregroundStyle(.secondary)
             DisclosureGroup("Wi-Fi network") {
                 TextField("Network name", text: $wifiSSID)
+                    .exactInput()
                 SecureField("Password", text: $wifiPassword)
                 Button("Use") {
                     func esc(_ s: String) -> String { s.replacingOccurrences(of: #"([\\;,:"])"#, with: #"\\$1"#, options: .regularExpression) }
@@ -244,6 +270,7 @@ struct SegmentEditor: View {
     private var barcodeContent: some View {
         Group {
             TextField("Content (Code 128)", text: $segment.payload)
+                .exactInput()
             Stepper(value: $segment.moduleWidth, in: 1...6) {
                 LabeledContent("Bar width") { Text("\(segment.moduleWidth) dots").monospacedDigit() }
             }
@@ -258,6 +285,7 @@ struct SegmentEditor: View {
 
     private var imageContent: some View {
         Group {
+            #if os(macOS)
             HStack {
                 if let data = segment.imageData, let img = NSImage(data: data) {
                     Image(nsImage: img).resizable().scaledToFit().frame(height: 48)
@@ -273,10 +301,11 @@ struct SegmentEditor: View {
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.image]) { result in
                 guard case .success(let url) = result else { return }
-                let ok = url.startAccessingSecurityScopedResource()
-                defer { if ok { url.stopAccessingSecurityScopedResource() } }
-                segment.imageData = try? Data(contentsOf: url)
+                segment.imageData = Self.read(url)
             }
+            #else
+            phoneImageButtons
+            #endif
             Toggle("Dither (photos)", isOn: $segment.dither)
             if !segment.dither {
                 LabeledSlider(title: "Threshold", value: $segment.threshold, range: 0.05...0.95, step: 0.05)
@@ -285,6 +314,57 @@ struct SegmentEditor: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
+
+    private static func read(_ url: URL) -> Data? {
+        let ok = url.startAccessingSecurityScopedResource()
+        defer { if ok { url.stopAccessingSecurityScopedResource() } }
+        return try? Data(contentsOf: url)
+    }
+
+    #if os(iOS)
+    @State private var photo: PhotosPickerItem?
+    @State private var imageProblem = false
+
+    @ViewBuilder
+    private var phoneImageButtons: some View {
+        if let data = segment.imageData, let img = UIImage(data: data) {
+            Image(uiImage: img).resizable().scaledToFit().frame(height: 64).frame(maxWidth: .infinity)
+        }
+        PhotosPicker(selection: $photo, matching: .images) { Label("Choose Photo…", systemImage: "photo") }
+            .onChange(of: photo) { _, item in
+                guard let item else { return }
+                photo = nil
+                Task { usePicture(try? await item.loadTransferable(type: Data.self)) }
+            }
+        Button { importing = true } label: { Label("Choose File…", systemImage: "folder") }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.image]) { result in
+                guard case .success(let url) = result else { return }
+                usePicture(Self.read(url))
+            }
+        Button { usePicture(UIPasteboard.general.image?.pngData()) } label: { Label("Paste", systemImage: "doc.on.clipboard") }
+            .alert("No picture there", isPresented: $imageProblem) {} message: {
+                Text("TapeLabel couldn’t find a picture it can read.")
+            }
+    }
+
+    private func usePicture(_ data: Data?) {
+        if let small = data.flatMap(Self.shrunk) { segment.imageData = small } else { imageProblem = true }
+    }
+
+    /// Photos are far larger than the 30 dots that print, and the image is kept inside the label library,
+    /// so it's stored upright and no taller than 480 pixels.
+    private static func shrunk(_ data: Data) -> Data? {
+        guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { return nil }
+        let pixels = image.size.height * image.scale
+        let scale = min(1, 480 / pixels) * image.scale
+        let size = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.preferredRange = .standard
+        return UIGraphicsImageRenderer(size: size, format: format)
+            .image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }.pngData()
+    }
+    #endif
 }
 
 struct StyleToggle: View {
@@ -301,7 +381,11 @@ struct StyleToggle: View {
 
 struct FontFamilyPicker: View {
     @Binding var family: String
+    #if os(macOS)
     private static let families = NSFontManager.shared.availableFontFamilies.filter { !$0.hasPrefix(".") }
+    #else
+    private static let families = UIFont.familyNames.sorted()
+    #endif
     private static let favorites = ["Helvetica Neue", "SF Pro", "Avenir Next", "Futura", "Gill Sans", "Menlo",
                                     "Chalkboard SE", "Marker Felt", "American Typewriter", "Georgia", "Impact", "Arial Rounded MT Bold"]
 
@@ -315,6 +399,13 @@ struct FontFamilyPicker: View {
             Section("All Fonts") {
                 ForEach(Self.families, id: \.self) { f in Text(f).tag(f) }
             }
+            #if os(iOS)
+            // A label from a Mac can use a font this iPhone lacks; it prints in the system font.
+            if !Self.families.contains(family) { Text("\(family) (not on this iPhone)").tag(family) }
+            #endif
         }
+        #if os(iOS)
+        .pickerStyle(.navigationLink)
+        #endif
     }
 }

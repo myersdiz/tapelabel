@@ -1,5 +1,10 @@
 .build/
 build/
-.swiftpm/
+# Keep only the shared scheme that runs the kit's tests on iOS.
+.swiftpm/*
+!.swiftpm/xcode/
+.swiftpm/xcode/*
+!.swiftpm/xcode/xcshareddata/
+xcuserdata/
 .DS_Store
 .vscode/

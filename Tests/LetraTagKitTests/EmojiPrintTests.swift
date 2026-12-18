@@ -1,4 +1,3 @@
-import AppKit
 import XCTest
 @testable import LetraTagKit
 
@@ -49,7 +48,7 @@ final class EmojiPrintTests: XCTestCase {
     }
 
     func testSymbolsThatOnlyBecomeEmojiThroughFallbackAreFound() {
-        let font = NSFont(name: "Helvetica Neue", size: 20)!
+        let font = PlatformFont(name: "Helvetica Neue", size: 20)!
         XCTAssertTrue(Character("🐷").printsAsColourEmoji(fallingBackFrom: font))
         XCTAssertTrue(Character("☠️").printsAsColourEmoji(fallingBackFrom: font))
         XCTAssertFalse(Character("#").printsAsColourEmoji(fallingBackFrom: font))

@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 
 /// The Symbols offered in the Symbol Element's grid, grouped as people look for them.
 /// Most are SF Symbols; a few are TapeLabel's own (see `bundled`). Any other SF Symbol name still works when typed.
@@ -306,11 +306,11 @@ public extension SymbolCatalog {
     }()
 
     /// The picture for a Symbol name, Apple's or TapeLabel's own; nil if there's no such symbol.
-    static func image(_ name: String) -> NSImage? {
+    static func image(_ name: String) -> PlatformImage? {
         if bundled.contains(name) {
-            return resourceBundle.flatMap { NSImage(symbolName: name, bundle: $0, variableValue: 1) }
+            return resourceBundle.flatMap { Platform.symbol(name, in: $0) }
         }
-        return NSImage(systemSymbolName: name, accessibilityDescription: nil)
+        return Platform.systemSymbol(name)
     }
 }
 

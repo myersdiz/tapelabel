@@ -1,0 +1,158 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		7A9E1ABE1000000000000001 /* LetraTagKit in Frameworks */ = {isa = PBXBuildFile; productRef = 7A9E1ABE1000000000000002 /* LetraTagKit */; };
+		7A9E1ABE1000000000000003 /* SpaceGrotesk.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 7A9E1ABE1000000000000004 /* SpaceGrotesk.ttf */; };
+		7A9E1ABE1000000000000005 /* TapeLabel.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TapeLabel.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7A9E1ABE1000000000000004 /* SpaceGrotesk.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = SpaceGrotesk.ttf; path = ../Resources/Fonts/SpaceGrotesk.ttf; sourceTree = "<group>"; };
+		7A9E1ABE1000000000000006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		7A9E1ABE1000000000000007 /* App */ = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
+		7A9E1ABE1000000000000008 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; name = Shared; path = ../Sources/TapeLabel/Shared; sourceTree = "<group>"; };
+		7A9E1ABE1000000000000009 = {
+			isa = PBXGroup;
+			children = (7A9E1ABE1000000000000007 /* App */, 7A9E1ABE1000000000000008 /* Shared */, 7A9E1ABE1000000000000004 /* SpaceGrotesk.ttf */, 7A9E1ABE1000000000000006 /* Info.plist */, 7A9E1ABE100000000000000A /* Products */);
+			sourceTree = "<group>";
+		};
+		7A9E1ABE100000000000000A /* Products */ = {
+			isa = PBXGroup;
+			children = (7A9E1ABE1000000000000005 /* TapeLabel.app */);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		7A9E1ABE100000000000000B /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		7A9E1ABE100000000000000C /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (7A9E1ABE1000000000000001 /* LetraTagKit in Frameworks */); runOnlyForDeploymentPostprocessing = 0; };
+		7A9E1ABE100000000000000D /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (7A9E1ABE1000000000000003 /* SpaceGrotesk.ttf in Resources */); runOnlyForDeploymentPostprocessing = 0; };
+		7A9E1ABE100000000000000E /* TapeLabelPhone */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7A9E1ABE100000000000000F;
+			buildPhases = (7A9E1ABE100000000000000B /* Sources */, 7A9E1ABE100000000000000C /* Frameworks */, 7A9E1ABE100000000000000D /* Resources */);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (7A9E1ABE1000000000000007 /* App */, 7A9E1ABE1000000000000008 /* Shared */);
+			name = TapeLabelPhone;
+			packageProductDependencies = (7A9E1ABE1000000000000002 /* LetraTagKit */);
+			productName = TapeLabelPhone;
+			productReference = 7A9E1ABE1000000000000005 /* TapeLabel.app */;
+			productType = "com.apple.product-type.application";
+		};
+		7A9E1ABE1000000000000010 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {BuildIndependentTargetsInParallel = 1; };
+			buildConfigurationList = 7A9E1ABE1000000000000011;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base);
+			mainGroup = 7A9E1ABE1000000000000009;
+			packageReferences = (7A9E1ABE1000000000000012 /* XCLocalSwiftPackageReference ".." */);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 7A9E1ABE100000000000000A /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (7A9E1ABE100000000000000E /* TapeLabelPhone */);
+		};
+		7A9E1ABE1000000000000013 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		7A9E1ABE1000000000000014 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		7A9E1ABE1000000000000015 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = TapeLabel;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "TapeLabel uses Bluetooth to find and print to your LetraTag label maker.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = local.tapelabel.phone;
+				PRODUCT_NAME = TapeLabel;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		7A9E1ABE1000000000000016 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = TapeLabel;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "TapeLabel uses Bluetooth to find and print to your LetraTag label maker.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = local.tapelabel.phone;
+				PRODUCT_NAME = TapeLabel;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		7A9E1ABE1000000000000011 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (7A9E1ABE1000000000000013 /* Debug */, 7A9E1ABE1000000000000014 /* Release */);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7A9E1ABE100000000000000F = {
+			isa = XCConfigurationList;
+			buildConfigurations = (7A9E1ABE1000000000000015 /* Debug */, 7A9E1ABE1000000000000016 /* Release */);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7A9E1ABE1000000000000012 /* XCLocalSwiftPackageReference ".." */ = {isa = XCLocalSwiftPackageReference; relativePath = ..; };
+		7A9E1ABE1000000000000002 /* LetraTagKit */ = {isa = XCSwiftPackageProductDependency; productName = LetraTagKit; };
+	};
+	rootObject = 7A9E1ABE1000000000000010 /* Project object */;
+}

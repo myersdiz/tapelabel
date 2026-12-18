@@ -1,6 +1,6 @@
 # TapeLabel
 
-A native macOS app that designs labels and prints them on a DYMO LetraTag 200B over Bluetooth, plus the rules for who may change it.
+Native macOS and iPhone apps that design labels and print them on a DYMO LetraTag 200B over Bluetooth, plus the rules for who may change it.
 
 ## Hardware
 

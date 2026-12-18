@@ -1,4 +1,3 @@
-import AppKit
 import XCTest
 @testable import LetraTagKit
 
@@ -119,7 +118,7 @@ final class SymbolNameTests: XCTestCase {
                        ["Ghost", "Jack-o'-lantern", "Skull", "Bat", "Spider", "Witch's hat", "Tombstone", "Candy"])
         for name in SymbolCatalog.bundled {
             // Not an SF Symbol, now or if Apple adds one by that name: the "tapelabel." prefix keeps them apart.
-            XCTAssertNil(NSImage(systemSymbolName: name, accessibilityDescription: nil), name)
+            XCTAssertNil(Platform.systemSymbol(name), name)
         }
     }
 

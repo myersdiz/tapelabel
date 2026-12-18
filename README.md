@@ -58,9 +58,29 @@ scripts/build-app.sh --universal  # for Apple Silicon and Intel
 swift test                      # protocol and renderer unit tests
 ```
 
-The logo's sources are the SVG files in `Resources/Logo`. After changing them, run `swift scripts/make-icon.swift` to regenerate `Resources/AppIcon.icns`.
+The logo's sources are the SVG files in `Resources/Logo`. After changing them, run `swift scripts/make-icon.swift` to regenerate `Resources/AppIcon.icns` and the iPhone app's icon.
 
 On first launch, macOS asks for Bluetooth permission. Turn the printer on with the lid closed; it appears as "Letratag …" in the printer menu at the left of the toolbar.
+
+## iPhone app
+
+The iPhone app has the same Elements, label options, Templates and printing as the Mac app, laid out for a phone: the library is the first screen, and the editor opens on top of it. It needs iOS 17 or later.
+
+To put it on your iPhone:
+
+1. Open `iOS/TapeLabel.xcodeproj` in Xcode.
+2. Select the **TapeLabelPhone** target and choose your team under **Signing & Capabilities**. If Xcode says the bundle identifier is taken, change it to one of your own.
+3. Connect the iPhone, choose it as the destination and press **Run**.
+
+With a free Apple Account the app stops opening after 7 days until you run it from Xcode again. The Simulator has no Bluetooth, so printing needs a real iPhone.
+
+My Labels and Recently Printed are kept on each device and don't sync with the Mac. If one app is connected to the printer, disconnect it before connecting from the other. On iPhone, hold an element in the strip to move it, and choose from the fonts iOS includes; a label whose font is missing prints in the system font.
+
+To run the kit's tests on iOS:
+
+```sh
+xcodebuild test -scheme LetraTagKitTests -destination 'platform=iOS Simulator,name=iPhone 17'
+```
 
 ## Releasing
 
@@ -127,10 +147,16 @@ Sources/
     Protocol.swift        packet framing, bitmap encoding, status codes
     LabelModel.swift      label document model and templates
     LabelRenderer.swift   renders a label to a 1-bit, 30-row bitmap
-  TapeLabel/              the app
-    PrinterManager.swift  CoreBluetooth scanning, connection, chunked writes, status
-    Store.swift           settings, label library, editor state
-    *View.swift           SwiftUI interface
+    Platform.swift        the drawing that differs between macOS and iOS
+  TapeLabel/              the Mac app
+    *View.swift           windows, sidebar and Settings
+    Shared/               compiled into both apps
+      PrinterManager.swift  CoreBluetooth scanning, connection, chunked writes, status
+      Store.swift           settings, label library, editor state
+      *View*.swift          preview, element strip, inspector, printer list
+iOS/
+  TapeLabel.xcodeproj     the iPhone app's project
+  App/                    the iPhone app's screens
 ```
 
 A print job is a 9-byte header (`FF F0 12 34`, a little-endian body length and a checksum), then numbered chunks of the body. The body consists of `ESC s` (start), `ESC D` (one 4-byte column per dot of tape length), `ESC E` (feed), `ESC A` (status) and `ESC Q` (end). The printer answers with `1B 52 <code>` notifications.

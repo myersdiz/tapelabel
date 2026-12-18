@@ -89,6 +89,15 @@ final class PrinterManager: NSObject, ObservableObject {
         var manufacturerData: Data?
     }
 
+    /// Where people allow Bluetooth.
+    static var settingsPath: String {
+        #if os(macOS)
+        "System Settings › Privacy & Security › Bluetooth"
+        #else
+        "Settings › Privacy & Security › Bluetooth"
+        #endif
+    }
+
     @Published private(set) var state: State = .idle
     @Published private(set) var discovered: [Discovered] = []
     @Published private(set) var connectedName: String?
@@ -134,9 +143,12 @@ final class PrinterManager: NSObject, ObservableObject {
     func appendLog(_ s: String) {
         log.append(LogLine(text: s))
         if log.count > 500 { log.removeFirst(log.count - 500) }
+        #if os(macOS)
         Self.writeToFile(s)
+        #endif
     }
 
+    #if os(macOS)
     /// Mirror of the in-app log at ~/Library/Logs/TapeLabel.log, for troubleshooting.
     static let logURL = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Logs/TapeLabel.log")
@@ -151,6 +163,7 @@ final class PrinterManager: NSObject, ObservableObject {
             try? Data(line.utf8).write(to: logURL)
         }
     }
+    #endif
 
     // MARK: - Scanning & connecting
 
@@ -247,7 +260,7 @@ extension PrinterManager: CBCentralManagerDelegate {
                 }
             case .unauthorized:
                 state = .unauthorized
-                appendLog("Bluetooth permission denied. Allow it in System Settings › Privacy & Security › Bluetooth.")
+                appendLog("Bluetooth permission denied. Allow it in \(Self.settingsPath).")
             default:
                 state = .bluetoothOff
                 resetConnection()

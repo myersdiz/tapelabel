@@ -1,8 +1,12 @@
-import AppKit
 import CoreBluetooth
 import Foundation
 import LetraTagKit
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// UserDefaults-backed calibration settings (bound with @AppStorage in SettingsView).
 enum Prefs {
@@ -59,7 +63,7 @@ enum Prefs {
 }
 
 /// My Labels and Recently Printed, kept as JSON in Application Support.
-/// Changes are written at most about once a second, and before the app quits.
+/// Changes are written at most about once a second, and before the app quits or, on iPhone, leaves the screen.
 @MainActor
 final class LabelStore: ObservableObject {
     @Published private(set) var library = LabelLibrary() { didSet { scheduleWrite() } }
@@ -78,7 +82,16 @@ final class LabelStore: ObservableObject {
     private var loading = false
     private var writeTask: Task<Void, Never>?
     private var dirty = false
-    private var terminateObserver: NSObjectProtocol?
+    private var closingObserver: NSObjectProtocol?
+
+    /// The last sure chance to save. iOS ends apps in the background without telling them.
+    private static var closing: Notification.Name {
+        #if os(macOS)
+        NSApplication.willTerminateNotification
+        #else
+        UIApplication.didEnterBackgroundNotification
+        #endif
+    }
 
     init() {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -99,8 +112,8 @@ final class LabelStore: ObservableObject {
                 + "It’s at \(file.url.path).\n\n\(reason)"
         }
         loading = false
-        terminateObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        closingObserver = NotificationCenter.default.addObserver(
+            forName: Self.closing, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.flush() }
         }

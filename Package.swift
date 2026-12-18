@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "TapeLabel",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         .executable(name: "TapeLabel", targets: ["TapeLabel"]),
         .library(name: "LetraTagKit", targets: ["LetraTagKit"]),
